@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LevelContext } from '../data/types';
+import { AABBCollider, LevelContext } from '../data/types';
 import { CelMaterialOptions, GlobalShaderUniforms, createCelMaterial } from '../shaders/celMaterial';
 import { createTyndallBeamMaterial } from '../shaders/talismanShaders';
 import { loadArtTexture } from '../textures/assetLibrary';
@@ -218,7 +218,24 @@ export function collider(ctx: LevelContext, east: number, up: number, south: num
   return box;
 }
 
-export function rubble(parent: Scenery, east: number, up: number, south: number, count: number, seed: number, size = 1) {
+export function fitCollider(ctx: LevelContext, object: THREE.Object3D, id?: string): AABBCollider {
+  object.updateWorldMatrix(true, false);
+  const bounds = new THREE.Box3().setFromObject(object, true);
+  const center = bounds.getCenter(new THREE.Vector3());
+  const size = bounds.getSize(new THREE.Vector3());
+  return collider(ctx, center.x, center.y, center.z, size.x, size.y, size.z, id);
+}
+
+export function liftGate(gate: THREE.Group, box: AABBCollider, bottom: number) {
+  const height = box.maxY - box.minY;
+  gate.position.y = bottom + height / 2;
+  box.minY = bottom;
+  box.maxY = bottom + height;
+  box.isLowDoorHeader = bottom >= 1 && bottom < 1.74;
+  box.enabled = bottom < 2.2;
+}
+
+export function rubble(parent: Scenery, east: number, up: number, south: number, count: number, seed: number, size = 1, ctx?: LevelContext) {
   const pile = parent.at(east, up, south, seed * 1.7);
   for (let index = 0; index < count; index++) {
     const angle = index * 2.4, dist = Math.sqrt(index / count) * size;
@@ -231,11 +248,18 @@ export function rubble(parent: Scenery, east: number, up: number, south: number,
       pile.rock(cos(angle) * dist, radius * 0.22, sin(angle) * dist, radius, radius * 0.72, radius * 1.15, seed + index, tint);
     }
   }
+  if (ctx) {
+    pile.updateWorldMatrix(true, false);
+    const base = pile.matrixWorld.elements[13];
+    for (const piece of pile.children) {
+      if (new THREE.Box3().setFromObject(piece, true).max.y > base + 0.18) fitCollider(ctx, piece, 'rubble');
+    }
+  }
 }
 
 interface GroundOptions {
   opening?: { center: number; radius: number; edge?: (angle: number) => number };
-  snow?: boolean;
+  snow?: (east: number, south: number) => number;
   contacts?: [number, number, number, number][];
 }
 
@@ -251,8 +275,7 @@ export function paving(parent: Scenery, east: number, south: number, width: numb
       const edge = min(width / 2 / max(0.0001, abs(cos(angle))), (sin(angle) > 0 ? end : -north) / max(0.0001, abs(sin(angle))));
       const dist = THREE.MathUtils.lerp(opening.edge?.(angle) ?? opening.radius, edge, out);
       const side = cos(angle) * dist, along = sin(angle) * dist + opening.center;
-      const drift = snow ? Math.max(0, fbm(side * 0.32, 0, along * 0.49) + 0.17)
-        * Math.min(0.66, 0.023 * side * side) * Math.min(1, out * 11) : 0;
+      const drift = snow?.(side, along) ?? 0;
       return [side, height(side, along) + drift, along];
     });
   } else {
@@ -321,7 +344,7 @@ export function mesa(parent: Scenery, east: number, base: number, south: number,
 }
 
 export function caveShell(parent: Scenery, start: number, end: number, width: number, height: number,
-  seed: number, sidePassage = false, grotto = false) {
+  seed: number, sidePassage = false, grotto = false, ctx?: LevelContext, leftRecess = 0) {
   const half = width / 2, depth = start - end;
   const shell = surface(66, Math.ceil(depth * 5), (across, along) => {
     const angle = across * PI;
@@ -347,8 +370,10 @@ export function caveShell(parent: Scenery, start: number, end: number, width: nu
     const size = randomAt(index + 8) * 0.65 + 0.62;
     const overhead = index % 3 !== 0;
     const level = overhead ? height * 0.77 + 0.7 * randomAt(index) : 0.24;
-    parent.rock(sign * (half * (overhead ? 0.77 : 1) + 0.46), level, south,
+    const boulder = parent.rock(sign * (half * (overhead ? 0.77 : 1) + 0.46), level, south,
       size, overhead ? 0.8 : size * 0.86, size * 1.4, index, grotto ? '#665E55' : '#947C63', 1);
+    if (sign < 0 && !overhead) boulder.position.x -= leftRecess;
+    if (!overhead && ctx) fitCollider(ctx, boulder, 'cave_rock');
     if (grotto && overhead) {
       const side = sign * (2 + randomAt(index) * 4.5);
       for (let spike = 0; spike < 4; spike++) {
@@ -445,10 +470,14 @@ export function portalFrame(parent: Scenery, width: number, height: number, low 
   }
 }
 
-export function portal(parent: Scenery, globals: GlobalShaderUniforms, east: number, base: number,
+export function portal(parent: Scenery, ctx: LevelContext, globals: GlobalShaderUniforms, east: number, base: number,
   south: number, width: number, height: number, yaw = 0, grille = false) {
   const frame = parent.at(east, base, south, yaw);
   portalFrame(frame, width, height);
+  for (const sign of [-1, 1]) {
+    const center = frame.localToWorld(new THREE.Vector3(sign * (width / 2 + 0.324), height / 2, 0.07));
+    collider(ctx, center.x, center.y, center.z, 0.648, height, 0.94, 'door_jamb');
+  }
   const gate = frame.at(0, height / 2, -0.18);
   const count = Math.ceil(width / 0.32) * 2;
   for (let index = 0; index < count; index++) {
@@ -513,7 +542,7 @@ export function plasterWall(parent: Scenery, east: number, south: number, yaw: n
 }
 
 export function fortress(parent: Scenery, east: number, base: number, south: number, yaw: number,
-  width: number, height: number, seed: number, ruined = true, tint = ivory, depth = 3.8) {
+  width: number, height: number, seed: number, ruined = true, tint = ivory, depth = 3.8, ctx?: LevelContext) {
   const wing = parent.at(east, base, south, yaw);
   const batter = 0.095, ridge = height * batter;
   const gap = ruined ? min(width * 0.35, 3.25) : 0;
@@ -586,15 +615,21 @@ export function fortress(parent: Scenery, east: number, base: number, south: num
     beam.rotation.set(0.1, index * 0.18, sign * (0.18 - index * 0.19));
     sculpt(beam.geometry, (side, up, along) => [side + randomAt(up * 14 + along * 6) * 0.35, up, along]);
   }
-  rubble(wing, sign * (width / 2 - 0.6), 0, 0.32, 11, seed, 1.17);
+  rubble(wing, sign * (width / 2 - 0.6), 0, 0.32, 11, seed, 1.17, ctx);
   return wing;
 }
 
-export function bridge(parent: Scenery, start: number, end: number, level: number, width: number, sag: number, seed: number) {
+export function bridge(parent: Scenery, ctx: LevelContext, start: number, end: number, level: number,
+  width: number, sag: number, seed: number, registerElevation = ctx.addElevationZone) {
   const length = start - end, count = Math.ceil(length / 0.39);
+  const floor = (along: number) => level - sin(PI * along) * sag;
+  registerElevation({
+    minX: -width / 2, maxX: width / 2, minZ: end, maxZ: start,
+    getFloorY: (_east, south) => floor((start - south) / length),
+  });
   const point = (along: number, side: number, lift = 0): Point => [
     side * (width / 2 - 0.16 - 0.074 * sin(along * 13)) + 0.156 * sin(along * 8 + seed),
-    level - sin(PI * along) * sag + lift, start - length * along,
+    floor(along) + lift, start - length * along,
   ];
   for (let index = 0; index < count; index++) {
     const along = (index + 0.5) / count, jitter = randomAt(index + seed);
@@ -619,10 +654,20 @@ export function bridge(parent: Scenery, start: number, end: number, level: numbe
     for (let index = 0; index <= spans; index++) {
       const along = index / spans, pitch = sign * (1.02 + 0.045 * sin(index + seed));
       const top = point(along, pitch, 0.99);
-      parent.rod(point(along, sign, -0.45), point(along, pitch, 1.19), 0.094, timber, 'wood', 0.077);
+      const post = parent.rod(point(along, sign, -0.45), point(along, pitch, 1.19), 0.094, timber, 'wood', 0.077);
+      const postBox = fitCollider(ctx, post, 'bridge_post');
+      postBox.minX -= 0.04;
+      postBox.maxX += 0.04;
+      postBox.minZ -= 0.04;
+      postBox.maxZ += 0.04;
       for (const lift of [0.91, 0.964, 1.018]) parent.ring(...point(along, pitch, lift), 0.091, 0.023, '#AC916B', 'cloth', 9).rotation.x = PI / 2;
       if (index === spans) continue;
       const next = (index + 1) / spans;
+      const center = point((along + next) / 2, sign);
+      const nextTop = point(next, sign * (1.02 + 0.045 * sin(index + 1 + seed)));
+      const left = min(top[0], center[0], nextTop[0]), right = max(top[0], center[0], nextTop[0]);
+      collider(ctx, (left + right) / 2, center[1] + 0.48, center[2], right - left + 0.14,
+        1.3, length / spans + 0.08, 'bridge_rail');
       parent.cord([top, point((along + next) / 2, sign, 0.64), point(next, sign * (1.02 + 0.045 * sin(index + 1 + seed)), 0.99)], 0.034, '#B49B78');
       parent.cord([point(along, sign), point((along + next) / 2, sign, -0.07), point(next, sign)], 0.045, '#887258');
       if ((index + sign) % 3 !== 0) {
@@ -661,6 +706,7 @@ export function bowl(parent: Scenery, east: number, up: number, south: number, s
   } else {
     cup.ring(0, 0.184, 0, 0.189, 0.011).rotation.x = PI / 2;
   }
+  return cup;
 }
 
 export function scroll(parent: Scenery, east: number, up: number, south: number, yaw: number) {
@@ -731,17 +777,18 @@ export function cabinet(parent: Scenery, east: number, up: number, south: number
   return chest;
 }
 
-export function offeringChest(parent: Scenery, east: number, south: number, yaw: number) {
+export function offeringChest(parent: Scenery, ctx: LevelContext, east: number, south: number, yaw: number) {
   const chest = cabinet(parent, east, 0, south, yaw);
   bowl(chest, -0.26, 0.82, 0);
-  vessel(chest, -0.64, 0.82, -0.06, 0.54);
+  vessel(chest, -0.7, 0.82, -0.06, 0.54);
   scroll(chest, 0.42, 0.82, 0.06, 0.12);
-  vessel(chest, 1.12, 0, 0.06, 0.88);
+  fitCollider(ctx, chest, 'offering_chest');
+  fitCollider(ctx, vessel(chest, 1.26, 0, 0.06, 0.88), 'offering_jar');
 }
 
 export function buildGugeAltarEnsemble(parent: Scenery, ctx: LevelContext) {
   const altar = cabinet(parent, 0, 0, 0, 0, 2.76, 1.58, 0.956);
-  collider(ctx, 0, 0.575, 0, 2.76, 1.15, 1.64);
+  collider(ctx, 0, 0.6, 0.04, 2.86, 1.2, 1.74, 'guge_altar');
   for (const [center, width, tint] of [[-0.92, 0.32, '#B68141'], [0.04, 1.12, '#DFC698'], [0.97, 0.22, red]] as const) {
     const runner = (across: number, up: number, offset: number): Point => {
       const side = (across - 0.5) * width;
@@ -796,7 +843,7 @@ export function drum(parent: Scenery, east: number, up: number, south: number, r
 
 export function buildDetailedDryWell(parent: Scenery, ctx: LevelContext) {
   const well = parent.at(0, 0, -9.8);
-  collider(ctx, 0, 0.575, -9.8, 3.1, 1.15, 3.1);
+  collider(ctx, 0, 0.575, -9.8, 3.16, 1.15, 3.16, 'dry_well');
   for (let course = 0; course < 3; course++) {
     for (let block = 0; block < 12; block++) {
       const seed = course * 12 + block, angle = (block + (course % 2) * 0.5) * tau / 12;
@@ -810,8 +857,8 @@ export function buildDetailedDryWell(parent: Scenery, ctx: LevelContext) {
   }
   well.turned(0, 0, 0, [[1.19, 0.69], [1.19, -0.3], [0.91, -3.2], [0, -3.2]], '#392E29', 'rock', 28);
   well.part(new THREE.CircleGeometry(1.04, 28), '#100F13', 'plain', 0, -1.4, 0).rotation.x = -PI / 2;
-  rubble(well, 1.62, 0, 0.54, 8, 3, 0.72);
-  rubble(well, -1.46, 0, -0.96, 6, 12, 0.63);
+  rubble(well, 1.66, 0, 0.36, 8, 3, 0.65, ctx);
+  rubble(well, -1.46, 0, -0.96, 6, 12, 0.63, ctx);
 }
 
 export function phurba(parent: Scenery, east: number, base: number, south: number, height: number, inverted = false) {

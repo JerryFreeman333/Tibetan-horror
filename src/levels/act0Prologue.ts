@@ -4,17 +4,19 @@ import { GlobalShaderUniforms, createCelMaterial, lightRig, setShrineLights } fr
 import { PALETTE } from '../data/palette';
 import { buildPrayerFlagString, buildSkyDome } from './levelUtils';
 import {
-  Point, Scenery, buildCanyon, collider, driftingParticles, fbm, fieldRecorder, gold, mesa, paving, randomAt, releaseLevel, rubble,
+  Point, Scenery, buildCanyon, collider, driftingParticles, fbm, fieldRecorder, fitCollider, gold, mesa, paving, randomAt, releaseLevel, rubble,
   surface, tau, timber, walnut,
 } from './sceneArchitecture';
 
 function campShelter(camp: Scenery, ctx: LevelContext) {
-  collider(ctx, -4.6, 0.9, 1.5, 0.3, 1.8, 3.8);
-  collider(ctx, -2.5, 0.9, -0.4, 4, 1.8, 0.3);
-  collider(ctx, 2.6, 0.4, 4.2, 1.1, 0.8, 0.9);
+  collider(ctx, -4.6, 0.92, 1.5, 0.32, 1.84, 4.03);
+  collider(ctx, -2.5, 1.53, -0.49, 4.2, 3.06, 0.12);
+  collider(ctx, -0.38, 1.79, 1.5, 0.36, 0.32, 4.52);
+  collider(ctx, -2.8, 0.4, 0.8, 1.5, 0.8, 0.9, 'camp_table');
   const tent = camp.at(-2.5, 0, 1.5);
   const cloth = '#7C8583', piping = '#444849';
   for (const sign of [-1, 1]) {
+    collider(ctx, -2.5 + sign * 1.56, 0.93, 3.51, 1.16, 1.86, 0.21, 'tent_flap');
     tent.part(surface(19, 12, (across, up) => {
       const wrinkle = Math.sin(across * 24 + up * 6) * Math.sin(up * Math.PI);
       return [sign * (2.26 * across + 0.026 * wrinkle), 3.06 - 1.37 * across - 0.16 * Math.sin(across * Math.PI) + 0.042 * wrinkle,
@@ -38,6 +40,8 @@ function campShelter(camp: Scenery, ctx: LevelContext) {
     for (const along of [-1.94, 0, 1.94]) {
       if (sign > 0 && along === 0) continue;
       const peg: Point = [3.46 * sign, 0.075, along * 1.33];
+      collider(ctx, -2.5 + sign * 2.46, 0.94, 1.5 + along * 1.08, 0.7, 1.87, Math.abs(along) * 0.17 + 0.06);
+      collider(ctx, -2.5 + sign * 3.14, 0.45, 1.5 + along * 1.245, 0.83, 0.91, Math.abs(along) * 0.17 + 0.07);
       tent.cord([[sign * 2.14, 1.737, along], [sign * 2.72, 0.9, along * 1.16], peg], 0.015, '#D9B87B');
       tent.rod([peg[0], 0, peg[2]], [peg[0] + sign * 0.046, 0.28, peg[2]], 0.031, walnut);
       tent.cord([[0, 3.082, along], [1.12 * sign, 2.23, along], [2.25 * sign, 1.72, along]], 0.022, piping);
@@ -59,6 +63,7 @@ function campShelter(camp: Scenery, ctx: LevelContext) {
   tripod.slab(0, 1.629, 0, 0.34, 0.389, 0.23, '#D0A047', 'metal', 0.052);
   tripod.rod([0, 1.68, 0.105], [0, 1.68, 0.211], 0.103, '#232833', 'metal', 0.091, 12);
   tripod.ring(0, 1.68, 0.209, 0.088, 0.012, '#909F97');
+  fitCollider(ctx, tripod, 'tripod');
   for (const [east, south, size] of [[2.6, 4.2, 1], [-3.9, 2.65, 0.75], [3.54, 4.46, 0.52]]) {
     const crate = camp.at(east, 0, south);
     crate.scale.setScalar(size);
@@ -69,15 +74,21 @@ function campShelter(camp: Scenery, ctx: LevelContext) {
       crate.slab(sign * 0.37, 0.626, 0.495, 0.116, 0.172, 0.05, '#BEA584', 'metal', 0.02);
     }
     crate.cord([[-0.16, 0.526, 0.46], [-0.14, 0.414, 0.54], [0.14, 0.414, 0.54], [0.16, 0.526, 0.46]], 0.021, '#363840');
+    fitCollider(ctx, crate, 'camp_crate');
   }
   for (let loop = 0; loop < 5; loop++) camp.ring(2.41, 0.032 + loop * 0.021, 3.28, 0.31, 0.019, '#393739', 'plain').rotation.x = Math.PI / 2;
 }
 
-function snowRidge(camp: Scenery, globals: GlobalShaderUniforms) {
+function snowRidge(camp: Scenery, ctx: LevelContext, globals: GlobalShaderUniforms) {
   const rim = (angle: number) => 1.58 + 0.36 * Math.cos(angle * 2) + 0.14 * Math.sin(7 * angle)
     + 0.27 * fbm(Math.cos(angle) * 7, 0, Math.sin(angle) * 7);
+  const snow = (east: number, south: number) => {
+    const drift = Math.max(0, Math.abs(east) - 4.42);
+    return drift === 0 ? 0 : Math.min(0.66, 0.033 * drift ** 2) * Math.max(0, fbm(east * 0.32, 0, south * 0.49) + 0.17);
+  };
+  ctx.addElevationZone({ minX: -8, maxX: 8, minZ: -12, maxZ: 12, getFloorY: snow });
   paving(camp, 0, 0, 27, 31, '#D4D4DA', {
-    opening: { center: -8.5, radius: 1.64, edge: rim }, snow: true,
+    opening: { center: -8.5, radius: 1.64, edge: rim }, snow,
     contacts: [[-2.5, 1.5, 3.95, 3.91], [2.6, 4.2, 1.1, 0.91], [3.54, 4.46, 0.59, 0.48]],
   });
   const pit = camp.at(0, 0, -8.5);
@@ -88,29 +99,34 @@ function snowRidge(camp: Scenery, globals: GlobalShaderUniforms) {
   }), '#554C44', 'rock');
   pit.part(new THREE.CircleGeometry(3.6, 24), '#15141C', 'plain', 0, -10, 0).rotation.x = -Math.PI / 2;
   for (let index = 0; index < 29; index++) {
-    const angle = tau * index / 29, radius = rim(angle) + 0.15, size = 0.15 + 0.34 * randomAt(index);
-    pit.rock(radius * Math.cos(angle), 0.01, radius * Math.sin(angle), size, size * 0.6, size * 0.72, index, '#8E8275');
+    const angle = tau * index / 29, radius = rim(angle) + 0.15;
+    const size = Math.sin(angle) > 0.82 || index === 1 ? 0.16 : 0.15 + 0.34 * randomAt(index);
+    const stone = pit.rock(radius * Math.cos(angle), 0.01, radius * Math.sin(angle), size, size * 0.6, size * 0.72, index, '#8E8275');
+    if (size > 0.29) fitCollider(ctx, stone, 'rim_stone');
   }
-  pit.rod([2.05, 0, 0.73], [2.21, 1.08, 0.82], 0.103, timber);
+  fitCollider(ctx, pit.rod([2.05, 0, 0.73], [2.21, 1.08, 0.82], 0.103, timber), 'pit_anchor');
+  collider(ctx, 1.84, 0.54, -7.8, 0.65, 0.92, 0.4);
   pit.cord([[2.2, 0.81, 0.82], [1.62, 0.28, 0.54], [1.26, 0.073, 0.45], [0.99, -2.3, 0.34], [0.74, -9, 0.18]], 0.036, '#BD7F39');
   for (const sign of [-1, 1]) {
     buildCanyon(camp, sign * 12.95, 0, 38, -4, 19, -sign, sign + 9, 1.91, '#91837B');
     for (let index = 0; index < 7; index++) {
-      mesa(camp, (index - 3) * 5, -5, sign * (19 + randomAt(index) * 7), 6.1 + randomAt(index + 5) * 3,
+      mesa(camp, (index - 3) * 5, -5, sign * (20.5 + randomAt(index) * 7), 6.1 + randomAt(index + 5) * 3,
         10 + randomAt(index + sign * 5) * 14, index);
     }
     for (let index = 0; index < 10; index++) {
       const south = index * 2.66 - 12;
       camp.rock(sign * 10.96, 0.023, south, 2.11, 1.54 + randomAt(index), 2.39, index, '#958C89', 1);
       camp.orb(sign * 9.86, 0, south, 2.2, 0.46 + randomAt(index) * 0.5, 2.42, '#E3E4E9', 'snow');
-      rubble(camp, sign * 8.68, 0, south, 7, index);
+      rubble(camp, sign * 8.68, 0, south, 7, index, 1, ctx);
     }
   }
   for (const [start, end, count] of [
-    [[-4, 2.88, -5.5], [4, 2.79, -5.5], 13], [[-3, 2.75, -9], [3.5, 3.06, -7.2], 11],
-    [[-5.84, 4.24, 1.64], [3.84, 3.48, 0.6], 17],
+    [[-4, 3.4, -5.5], [4, 3.31, -5.5], 13], [[-3, 3.18, -9], [3.5, 3.49, -7.2], 11],
+    [[-6.52, 4.98, 1.64], [3.84, 4.22, 0.6], 17],
   ] as [Point, Point, number][]) {
-    for (const top of [start, end]) camp.rod([top[0] - 0.27, 0, top[2]], top, 0.069, timber, 'wood', 0.046);
+    for (const top of [start, end]) {
+      fitCollider(ctx, camp.rod([top[0] - 0.27, 0, top[2]], top, 0.069, timber, 'wood', 0.046), 'flag_pole');
+    }
     buildPrayerFlagString(camp, globals, start, end, count, 2.32);
   }
   pit.bake(globals);
@@ -130,6 +146,7 @@ export function createAct0Prologue(globals: GlobalShaderUniforms): ActModule {
   let gotOxyAndTape4 = false;
   let falling = false;
   let fallTimer = 0;
+  const fallFrom = new THREE.Vector3();
 
   return {
     id: 0,
@@ -164,13 +181,14 @@ export function createAct0Prologue(globals: GlobalShaderUniforms): ActModule {
 
       ctx.setEnvironmentAudio('SnowCamp');
       ctx.setPlayerPosition(0, 0, 10, 0);
-      const pit = snowRidge(root, globals);
+      const pit = snowRidge(root, ctx, globals);
       campShelter(root, ctx);
 
-      ctx.addCollider({ minX: -12, maxX: -10.5, minY: 0, maxY: 6, minZ: -14, maxZ: 14, enabled: true });
-      ctx.addCollider({ minX: 10.5, maxX: 12, minY: 0, maxY: 6, minZ: -14, maxZ: 14, enabled: true });
-      ctx.addCollider({ minX: -12, maxX: 12, minY: 0, maxY: 6, minZ: 12.5, maxZ: 14, enabled: true });
-      ctx.addCollider({ minX: -12, maxX: 12, minY: 0, maxY: 6, minZ: -14, maxZ: -12.5, enabled: true });
+      for (const sign of [-1, 1]) {
+        collider(ctx, sign * 8.1, 3, 0, 0.92, 6, 24.6);
+        collider(ctx, 0, 3, sign * 11.91, 17, 6, 0.82);
+      }
+      const pitRim = collider(ctx, 0, 0.33, -8.5, 4.42, 0.86, 3.08, 'fissure');
 
       const tape1 = fieldRecorder(root, globals, 2.6, 0.86, 4.2);
 
@@ -216,6 +234,7 @@ export function createAct0Prologue(globals: GlobalShaderUniforms): ActModule {
         onInteract: () => {
           if (gotOxyAndTape4) return;
           gotOxyAndTape4 = true;
+          pitRim.enabled = false;
           oxyMesh.visible = false;
           tape4.visible = false;
           ctx.removeInteractable('pro_tent_gear');
@@ -295,9 +314,12 @@ export function createAct0Prologue(globals: GlobalShaderUniforms): ActModule {
       }
 
       if (falling) {
+        if (fallTimer === 0) fallFrom.copy(ctx.getPlayerPosition());
         fallTimer += dt;
-        const p = ctx.getPlayerPosition();
-        ctx.setPlayerPosition(p.x, Math.max(-7, -fallTimer * fallTimer * 5.2), p.z);
+        const pull = THREE.MathUtils.smoothstep(fallTimer, 0, 0.36);
+        const drop = Math.max(0, fallTimer - 0.24);
+        ctx.setPlayerPosition(fallFrom.x * (1 - pull), Math.max(-7, -drop * drop * 5.2),
+          THREE.MathUtils.lerp(fallFrom.z, -8.5, pull));
         ctx.addScreenShake(0.18);
         if (fallTimer > 2.2) {
           ctx.transitionToAct(1, false);

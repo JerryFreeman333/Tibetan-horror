@@ -7,11 +7,11 @@ import { PALETTE } from '../data/palette';
 import { ElevationZone } from '../engine/playerController';
 import { buildManiCairn, buildPrayerFlagString, buildSkyDome } from './levelUtils';
 import {
-  Point, Scenery, bridge, buildCanyon, fbm, fortress, ivory, mesa, paintedRail, plasterWall, portal, randomAt, releaseLevel,
+  Point, Scenery, bridge, buildCanyon, collider, fbm, fitCollider, fortress, ivory, mesa, paintedRail, plasterWall, portal, randomAt, releaseLevel,
   rubble, stone, surface, timber, walnut,
 } from './sceneArchitecture';
 
-function causeway(parent: Scenery, start: number, end: number) {
+function causeway(parent: Scenery, ctx: LevelContext, start: number, end: number) {
   const segments = Math.ceil((start - end) * 3);
   const edge = (south: number) => 3.78 + 0.86 * fbm(0.28 * south, 1, 3) + 0.27 * Math.sin(south * 2.31);
   const along = (fraction: number) => start + (end - start) * fraction;
@@ -33,8 +33,9 @@ function causeway(parent: Scenery, start: number, end: number) {
   }
   for (let south = start; south > end; south -= 2.26) {
     const side = edge(south);
-    parent.rock(side - 0.16, -0.63, south, 0.69, 0.76 + randomAt(south) * 0.31, 1.08, south, stone);
-    if (randomAt(south) < 0.64) rubble(parent, side - 0.69, 0, south, 9, south * 12, 0.84);
+    const rock = parent.rock(side - 0.16, -0.63, south, 0.69, 0.76 + randomAt(south) * 0.31, 1.08, south, stone);
+    if (south > -24) fitCollider(ctx, rock);
+    if (randomAt(south) < 0.64 && south > -24) rubble(parent, side - 0.69, 0, south, 9, south * 12, 0.84, ctx);
     if (randomAt(south + 1) < 0.54) {
       parent.slab(side - 0.62, 0.018, south + 0.41, 1.01, 0.094, 0.83, '#B0997A', 'rock', 0.048)
         .rotation.set(-0.15, south, -0.08);
@@ -42,7 +43,7 @@ function causeway(parent: Scenery, start: number, end: number) {
   }
 }
 
-function whiteTemple(cliff: Scenery, globals: GlobalShaderUniforms) {
+function whiteTemple(cliff: Scenery, ctx: LevelContext, globals: GlobalShaderUniforms) {
   buildCanyon(cliff, -7.44, -3, 82, -11, 34, 1, 4, 3.08);
   buildCanyon(cliff, 29, 1, 106, -47, 53, -1, 7, 5.48, '#C8AC83');
   buildCanyon(cliff, 17, 0, 94, -50, 34, -1, 6, 3.5, '#B89F81');
@@ -54,33 +55,33 @@ function whiteTemple(cliff: Scenery, globals: GlobalShaderUniforms) {
   for (let index = -6; index <= 6; index++) {
     mesa(cliff, index * 6.74, -15, -66 - randomAt(index) * 22, 8.41, 19 + randomAt(index + 6) * 17, index + 6);
   }
-  causeway(cliff, 29, 20.92);
-  causeway(cliff, 8.13, -32);
-  bridge(cliff, 21.31, 7.8, 0.094, 5.75, 0.15, 3);
+  causeway(cliff, ctx, 29, 20.92);
+  causeway(cliff, ctx, 8.13, -32);
   cliff.rock(-3.21, -1.07, 14.5, 2.63, 1.03, 1.98, 18, '#C4A67D', 1);
   cliff.rock(-3.84, -7.47, 14.5, 3.04, 7.2, 3.75, 16, '#B69A76', 1);
   for (let index = 0; index < 4; index++) {
     const south = 3.77 - index * 7.61, height = [5.48, 3.74, 6.82, 4.53][index];
-    fortress(cliff, -3.42 - randomAt(index) * 0.46, 0, south, Math.PI / 2, 7.56, height, index, true, ivory, 4.12);
+    fortress(cliff, -3.42 - randomAt(index) * 0.46, 0, south, Math.PI / 2, 7.56, height, index, true, ivory, 4.12, ctx);
     if (index % 2 === 0) fortress(cliff, -5.43, height - 0.26, south - 0.98, Math.PI / 2, 5.25, 3.72, index + 1);
-    rubble(cliff, -2.83, 0, south, 12, index + 2, 0.93);
-    const fallen = cliff.at(-3.17, 0, south - 1.85);
+    rubble(cliff, -2.98, 0, south, 12, index + 2, index === 1 ? 0.52 : 0.86, ctx);
+    const fallen = cliff.at(-3.17, 0, south - (index === 1 ? 2.3 : 1.85));
     fallen.slab(0.264, 0.91, 0, 0.182, 2.37, 0.16, walnut).rotation.set(0.44, 0, 0.54);
-    fallen.slab(0.39, 0.267, 0.45, 0.17, 0.15, 2.48, timber).rotation.set(0.22, 0.44, 0);
+    fallen.slab(0.39, 0.267, 0.45, 0.17, 0.15, 2.48, timber).rotation.set(0.22, index === 3 ? 0.32 : 0.44, 0);
+    for (const beam of fallen.children) fitCollider(ctx, beam, 'fallen_beam');
   }
-  fortress(cliff, -5.49, 0, -25.38, 0.21, 6.52, 7.63, 5);
+  fortress(cliff, -6.45, 0, -25.38, 0.21, 6.52, 7.63, 5, true, ivory, 3.8, ctx);
   let previous: Point | undefined;
   for (let index = 0; index < 5; index++) {
-    const south = 8 - index * 7.53 + 0.29 * Math.sin(index * 3.71);
+    const south = index === 0 ? 7.22 : 8 - index * 7.53 + 0.29 * Math.sin(index * 3.71);
     const top: Point = [3.28 + Math.sin(index * 7.81) * 0.48, 2.93 + randomAt(index + 1) * 1.21, south - 0.47];
-    cliff.rod([2.94, 0, south], top, 0.084, timber, 'wood', 0.051);
+    fitCollider(ctx, cliff.rod([2.94, 0, south], top, 0.084, timber, 'wood', 0.051), 'flag_pole');
     buildPrayerFlagString(cliff, globals, [-4.22, 4.55 + 0.84 * Math.sin(index * 5.4), south - 2.96], top, 14, 2.13);
     if (previous) buildPrayerFlagString(cliff, globals, previous, top, 14, 1.92);
     previous = top;
   }
   for (let index = 0; index < 8; index++) {
     const rise = 0.2 * (index + 1);
-    cliff.slab(0, rise / 2, -24.48 - index * 0.55, 5.94 - 0.13 * index, rise, 0.56, '#CEB895', 'rock', 0.042);
+    cliff.slab(0, rise / 2, -24.48 - index * 0.55, 5.94 - 0.13 * index, rise, 0.55, '#CEB895', 'rock', 0.042);
   }
   cliff.slab(0, 0.8, -29.9, 5.11, 1.6, 2.63, '#CAB28E', 'rock', 0.061);
   const gatehouse = cliff.at(0, 1.6, -29.88);
@@ -98,8 +99,9 @@ function whiteTemple(cliff: Scenery, globals: GlobalShaderUniforms) {
       cliff.slab(sign * (2.46 + 0.38 * width), 0.245 + course * 0.48, -29.67,
         width, 0.493, 1.49, course % 2 ? stone : '#C09F79', 'rock', 0.06).rotation.y = 0.15 * Math.sin(course + sign);
     }
-    cliff.rock(sign * 2.9, 0, -28.65, 1.26, 1.97, 1.71, 40 + sign);
-    rubble(cliff, sign * 2.46, 0, -24.4, 7, sign, 0.76);
+    collider(ctx, sign * 2.34, 3, -29.8, 1.4, 6, 0.76, 'gatehouse_pier');
+    fitCollider(ctx, cliff.rock(sign * 2.9, 0, -28.65, 1.26, 1.97, 1.71, 40 + sign), 'gatehouse_rock');
+    rubble(cliff, sign * 2.46, 0, -23.6, 7, sign, 0.65, ctx);
   }
 }
 
@@ -113,7 +115,7 @@ function whiteTemple(cliff: Scenery, globals: GlobalShaderUniforms) {
  */
 export function createAct4BrightCliff(
   globals: GlobalShaderUniforms,
-  registerElevation: (z: ElevationZone) => void
+  registerElevation?: (z: ElevationZone) => void
 ): ActModule {
   let root = new Scenery();
   let ctx!: LevelContext;
@@ -170,8 +172,10 @@ export function createAct4BrightCliff(
 
       ctx.setEnvironmentAudio('BrightCliff');
       ctx.setPlayerPosition(0, 0, 22, 0);
-      whiteTemple(root, globals);
-      for (const [east, south] of MANI_COVERS) buildManiCairn(root, ctx, east, south);
+      whiteTemple(root, ctx, globals);
+      const elevation = registerElevation ?? ctx.addElevationZone;
+      bridge(root, ctx, 21.31, 7.8, 0.094, 5.75, 0.15, 3, elevation);
+      for (const [east, south] of MANI_COVERS) buildManiCairn(root, ctx, east, south, south > 8 ? -0.056 : 0);
 
       // Give Sungwa Amulet if player jumped directly to Act 4 so they can experience TAL-05!
       if (!ctx.inventory.hasSungwa && !ctx.inventory.sungwaBurned) {
@@ -179,9 +183,11 @@ export function createAct4BrightCliff(
       }
 
       // Invisible cliff guardrails so player doesn't accidentally fall into void while keeping dizzying drop view
-      ctx.addCollider({ minX: -3.5, maxX: -3.1, minY: 0, maxY: 3, minZ: -31, maxZ: 25, enabled: true });
-      ctx.addCollider({ minX: 3.1, maxX: 3.5, minY: 0, maxY: 3, minZ: -31, maxZ: 25, enabled: true });
-      ctx.addCollider({ minX: -4, maxX: 4, minY: 0, maxY: 3, minZ: 24.5, maxZ: 25.5, enabled: true });
+      collider(ctx, -3.25, 2.8, 0, 0.5, 5.6, 50);
+      collider(ctx, 3.29, 2.8, 0, 0.46, 5.6, 50);
+      for (const sign of [-1, 1]) collider(ctx, sign * 2.77, 2.8, -27.46, 0.58, 5.6, 7.1);
+      collider(ctx, 0, 2.8, 25, 8, 5.6, 1);
+      collider(ctx, 0, 2.8, -29.84, 6.4, 5.6, 0.64, 'gatehouse_wall');
 
       // Blinding Noon Sun + Crimson Avidya Solar Halo blooming when Tsan approaches!
       const sunDisc = new THREE.Mesh(
@@ -207,12 +213,12 @@ export function createAct4BrightCliff(
       tsanMesh.visible = false;
       root.add(tsanMesh);
 
-      registerElevation({
-        minX: -3.2, maxX: 3.2, minZ: -30.5, maxZ: -24.2,
-        getFloorY: (_x, z) => Math.max(0, Math.min(1.6, (-24.2 - z) * 0.36)),
+      elevation({
+        minX: -3.2, maxX: 3.2, minZ: -30.5, maxZ: -23.65,
+        getFloorY: (_east, south) => Math.min(1.6, (-23.65 - south) * 0.2 / 0.55),
       });
 
-      const summitDoor = portal(root, globals, 0, 1.6, -29.62, 3.4, 3.2);
+      const summitDoor = portal(root, ctx, globals, 0, 1.6, -29.62, 3.4, 3.2);
       ctx.addInteractable({
         id: 'act4_to_act5',
         mesh: summitDoor,

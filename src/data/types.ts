@@ -15,6 +15,15 @@ export type OperaBeatPhase = 'DrumMove' | 'Warn' | 'CymbalFreeze' | 'Muted';
 
 export type RightHandItem = 'none' | 'damaru' | 'phurba' | 'talisman' | 'mask';
 
+export interface ElevationZone {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  minEntryY?: number;
+  getFloorY: (x: number, z: number) => number;
+}
+
 export interface AABBCollider {
   minX: number;
   maxX: number;
@@ -105,6 +114,7 @@ export interface LevelContext {
   physiology: PhysiologyState;
   damaruWave: DamaruWaveState;
   addCollider: (c: AABBCollider) => void;
+  addElevationZone: (zone: ElevationZone) => void;
   addInteractable: (it: Interactable) => void;
   removeInteractable: (id: string) => void;
   sayLine: (voId: string, delaySec?: number) => void;

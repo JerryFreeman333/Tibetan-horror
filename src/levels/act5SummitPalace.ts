@@ -9,7 +9,7 @@ import {
   buildSilkTempleBanner, buildSkyDome,
 } from './levelUtils';
 import {
-  Scenery, bowl, collider, driftingParticles, fortress, gold, ivory, offeringChest, paving, phurba, randomAt,
+  Scenery, bowl, collider, driftingParticles, fitCollider, fortress, gold, ivory, offeringChest, paving, phurba, randomAt,
   releaseLevel, rubble, sculpt, stone, surface, tau, tieBeam, timber, vessel, walnut,
 } from './sceneArchitecture';
 
@@ -51,23 +51,25 @@ function mandala(court: Scenery, globals: GlobalShaderUniforms) {
   engraved.bake(globals, false).userData.skipNormalPass = true;
 }
 
-function brokenColumn(parent: Scenery, east: number, base: number, south: number, height: number) {
+function brokenColumn(parent: Scenery, ctx: LevelContext, east: number, base: number, south: number, height: number) {
   const pillar = parent.at(east, base, south);
   pillar.slab(0, 0.096, 0, 1.02, 0.19, 1.02, stone, 'rock', 0.049);
   pillar.turned(0, 0.18, 0, [[0.5, 0], [0.484, 0.09], [0.401, 0.12], [0.368, 0.22]], ivory, 'rock', 10);
   const shaft = new THREE.CylinderGeometry(0.319, 0.36, height, 10, 4);
   sculpt(shaft, (side, rise, along) => [side, rise + (rise > height * 0.49 ? side * 0.58 + 0.064 * Math.sin(31 * along) : 0), along]);
   pillar.part(shaft, '#CFBFA3', 'rock', 0, height / 2 + 0.394, 0);
-  rubble(pillar, 0.34, 0, 0.32, 8, height, 0.66);
+  fitCollider(ctx, pillar, 'broken_column');
+  rubble(pillar, Math.sign(east) * 0.51, 0, 0.54, 8, height, 0.57, ctx);
 }
 
 function palaceWings(court: Scenery, ctx: LevelContext, globals: GlobalShaderUniforms) {
-  collider(ctx, 0, 2, 13, 24, 4, 1.2);
-  fortress(court, 0, 0, 12.42, Math.PI, 24.2, 4.41, 2, true, '#C0A481');
+  collider(ctx, 0, 2, 12.85, 24, 4, 1.2);
+  collider(ctx, 0, 3, -11.5, 10.2, 6, 1.2, 'palace_north');
+  fortress(court, 0, 0, 12.42, Math.PI, 24.2, 4.41, 2, true, '#C0A481', 3.8, ctx);
   for (const sign of [-1, 1]) {
-    collider(ctx, sign * 11.5, 3, 0, 1.2, 6, 24);
-    collider(ctx, sign * 8.5, 2, -11.5, 7, 4, 1.2);
-    fortress(court, sign * 8.47, 0, -10.94, 0, 7.13, 4.3, sign === 1 ? 1 : 0, true, '#CEB498');
+    collider(ctx, sign * 11.47, 3, 0, 1.2, 6, 25);
+    collider(ctx, sign * 8.5, 2, -11.38, 7, 4, 1.2);
+    fortress(court, sign * 8.47, 0, -10.94, 0, 7.13, 4.3, sign === 1 ? 1 : 0, true, '#CEB498', 3.8, ctx);
     const side = court.at(sign * 10.91, 0, 0, -sign * Math.PI / 2);
     for (let bay = 0; bay < 3; bay++) {
       const offset = 8 * (bay - 1);
@@ -78,49 +80,67 @@ function palaceWings(court: Scenery, ctx: LevelContext, globals: GlobalShaderUni
       fresco.position.set(offset, 1.91, -0.114);
       fresco.rotation.x = -0.094;
       side.add(fresco);
-      if (bay !== 1) offeringChest(side, offset - 0.47, 0.48, 0);
+      if (bay !== 1) offeringChest(side, ctx, offset - 0.47, 0.52, 0);
       else {
-        side.slab(0, 1.51, 0.43, 0.17, 3.51, 0.237, timber).rotation.z = 0.49;
-        rubble(side, 0.57, 0, 0.594, 12, sign, 1.11);
+        const beam = side.slab(0, 1.51, 0.43, 0.17, 3.51, 0.237, timber);
+        beam.rotation.z = 0.49;
+        fitCollider(ctx, beam, 'colonnade_beam');
+        rubble(side, 0.57, 0, 0.594, 12, sign, 1.11, ctx);
       }
     }
     buildCofferedCeiling(side, 0, 3.85, 0.99, 22.6, 3.47, 14);
     for (let index = 0; index <= 5; index++) {
       const offset = index * 4.26 - 10.65;
-      buildCarvedTibetanColumn(side, null, offset, 0, 2.41, 3.61, 0.268);
+      buildCarvedTibetanColumn(side, ctx, offset, 0, 2.41, 3.61, 0.268);
       if (index) tieBeam(side, [offset - 4.26, 3.59, 2.41], [offset, 3.59, 2.41], 0.73);
       if (index === 1 || index === 4) buildSilkTempleBanner(side, offset + 0.77, 3.72, 2.42, 1.13);
     }
     for (const [east, south, height] of [[5.8, 3.5, 1.85], [6.2, -3.5, 1.21]]) {
-      collider(ctx, east * sign, 1.7, south, 0.882, 3.4, 0.882);
-      brokenColumn(court, east * sign, 0, south, height);
+      brokenColumn(court, ctx, east * sign, 0, south, height);
     }
     for (const south of [7.94, -6.2]) {
-      const wreck = court.at(sign * (south > 0 ? 3.17 : 5.58), 0, south + 0.33 * sign, 0.57 * sign);
-      wreck.rod([-1.08, 0.39, 0], [1.1, 0.352, 0], 0.368, '#C2AD8E', 'rock', 0.327, 10);
+      const wreck = court.at(sign * (south > 0 ? 3.17 : 5.58), 0, south + (south > 0 ? 0.84 : 0.33 * sign), 0.57 * sign);
+      const shaft = wreck.rod([-1.08, 0.39, 0], [1.1, 0.352, 0], 0.368, '#C2AD8E', 'rock', 0.327, 10);
+      fitCollider(ctx, shaft, 'fallen_column');
       for (const end of [-1, 1]) wreck.ring(end * 0.94, 0.36, 0, 0.358, 0.042, stone, 'rock').rotation.y = Math.PI / 2;
-      vessel(wreck, -sign * 0.62, 0.393, 0.91, 1.32, true).rotation.z = sign * 1.48;
-      wreck.slab(-0.58, 0.109, -0.77, 2.35, 0.183, 0.149, walnut).rotation.y = -0.29;
-      rubble(wreck, -0.64, 0, 0.62, 14, south, 1.18);
+      const urn = vessel(wreck, -sign * 0.62, 0.393, 0.91, 1.32, true);
+      urn.rotation.z = sign * 1.48;
+      fitCollider(ctx, urn, 'fallen_urn');
+      const beam = wreck.slab(-0.58, 0.109, -1.26, 2.35, 0.183, 0.149, walnut);
+      beam.rotation.y = -0.29;
+      fitCollider(ctx, beam, 'wreck_beam');
+      rubble(wreck, sign * 0.57, 0, 0.72, 14, south, 0.88, ctx);
     }
-    court.rod([sign * 3.35, 0, 7.96], [sign * 3.76, 2.22, 7.64], 0.082, timber);
-    buildPrayerFlagString(court, globals, [sign * 3.76, 2.14, 7.64], [sign * 8.53, 3.63, 6.39], 8, 1.05);
-    buildPrayerFlagString(court, globals, [sign * 8.49, 3.68, -2.11], [sign * 3.58, 2.36, -8.72], 14, 1.52);
-    court.rod([sign * 3.62, 0, -8.72], [sign * 3.58, 2.48, -8.72], 0.058, timber);
+    fitCollider(ctx, court.rod([sign * 3.35, 0, 7.96], [sign * 3.76, 3.04, 7.64], 0.082, timber), 'flag_pole');
+    buildPrayerFlagString(court, globals, [sign * 3.76, 2.96, 7.64], [sign * 8.53, 3.63, 6.39], 8, 1.05);
+    buildPrayerFlagString(court, globals, [sign * 8.49, 3.68, -2.11], [sign * 3.58, 3.18, -8.72], 14, 1.52);
+    fitCollider(ctx, court.rod([sign * 3.62, 0, -8.72], [sign * 3.58, 3.3, -8.72], 0.058, timber), 'flag_pole');
   }
 }
 
 function summitAltar(court: Scenery, ctx: LevelContext) {
-  collider(ctx, 0, 0.5, -5.2, 3.6, 1, 1.8);
+  collider(ctx, 0, 0.5, -5.47, 5.24, 1, 2.56, 'summit_dais');
+  collider(ctx, 0, 2.25, -5.2, 0.74, 2.5, 0.64, 'summit_phurba');
+  collider(ctx, 0, 0.65, -1.6, 0.84, 1.2, 0.84, 'seal_pedestal');
   for (let tier = 0; tier < 5; tier++) {
     const width = 5.24 - 0.42 * tier;
     for (let block = -2; block <= 2; block++) {
-      court.slab(block * width / 5, 0.1 + tier * 0.2, -5.47, width / 5 - 0.009, 0.198, 2.56 - 0.26 * tier,
-        tier % 2 ? stone : '#CCB89B', 'rock', 0.025);
+      const depth = 2.56 - 0.26 * tier;
+      const trim = Math.abs(block) === 2 ? Math.max(0, width / 2 - 1.91) : 0;
+      const tint = tier % 2 ? stone : '#CCB89B';
+      court.slab(block * width / 5 - Math.sign(block) * trim / 2, 0.1 + tier * 0.2, -5.47,
+        width / 5 - trim - 0.009, 0.198, depth, tint, 'rock', 0.025);
+      if (trim) {
+        for (const sign of [-1, 1]) {
+          const span = depth / 2 - 0.52 + sign * 0.24;
+          court.slab(Math.sign(block) * (1.91 + trim / 2), 0.1 + tier * 0.2, -5.71 + sign * (0.52 + span / 2),
+            trim - 0.009, 0.198, span, tint, 'rock', 0.025);
+        }
+      }
     }
   }
   for (const sign of [-1, 1]) {
-    brokenColumn(court, 2.43 * sign, 0, -5.71, sign > 0 ? 1.55 : 1.94);
+    brokenColumn(court, ctx, 2.43 * sign, 0, -5.71, sign > 0 ? 1.55 : 1.94);
     vessel(court, 1.32 * sign, 1.01, -5.62, 0.74, true);
   }
   bowl(court, 0.54, 1.002, -5.08, 1.59, true);
@@ -201,15 +221,20 @@ export function createAct5SummitPalace(globals: GlobalShaderUniforms): ActModule
       ctx.setPlayerPosition(0, 0, 11.5, 0);
       paving(root, 0, 0, 26, 26, '#CBB291', {
         contacts: [[0, -5.47, 5.25, 2.53], [-5.8, 3.5, 1, 1], [5.8, 3.5, 1, 1], [-6.2, -3.5, 1, 1],
-          [6.2, -3.5, 1, 1], [3.17, 8.27, 2.06, 0.76], [-3.17, 7.61, 2.06, 0.76]],
+          [6.2, -3.5, 1, 1], [3.17, 8.78, 2.06, 0.76], [-3.17, 8.78, 2.06, 0.76]],
       });
       mandala(root, globals);
+      ctx.addElevationZone({
+        minX: -5.2, maxX: 5.2, minZ: -5.2, maxZ: 5.2,
+        getFloorY: (east, south) => Math.hypot(east, south) <= 5.2 ? 0.07 : 0,
+      });
       palaceWings(root, ctx, globals);
       summitAltar(root, ctx);
 
       // Gu Huaian kneeling in front of the inverted giant Phurba
       guNpc = buildGuHuaianNPC(globals, false);
-      guNpc.group.position.set(0, 0, -3.4);
+      guNpc.group.position.set(0, 0.07, -3.4);
+      collider(ctx, 0, 1.02, -3.4, 0.85, 1.9, 0.75, 'summit_gu');
       guNpc.group.rotation.y = Math.PI; // Initially facing altar away from player
       root.add(guNpc.group);
 

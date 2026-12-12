@@ -10,11 +10,11 @@ import { loadArtTexture } from '../textures/assetLibrary';
 import { PALETTE } from '../data/palette';
 import {
   buildCarvedTibetanColumn, buildCofferedCeiling, buildPrayerFlagString, buildSilkTempleBanner,
-  buildWorldButterLamp, pedestalLamp,
+  buildWorldButterLamp, collectSolids, createPursuit, movingBody, pedestalLamp,
 } from './levelUtils';
 import {
   Point, Scenery, buildGugeAltarEnsemble, cabinet, clerestory, cobweb, collider, drum, fieldNote, fieldRecorder,
-  offeringChest, paintedRail, plasterWall, portal, releaseLevel, rubble, shaft, stone,
+  fitCollider, liftGate, offeringChest, paintedRail, plasterWall, portal, releaseLevel, rubble, shaft, stone,
   paving, tieBeam, vessel, walnut,
 } from './sceneArchitecture';
 
@@ -27,23 +27,23 @@ function templeWalls(hall: Scenery, ctx: LevelContext, globals: GlobalShaderUnif
       [-7.25, -4.4, 0.76, 1.85], [7.25, 4.4, 0.76, 1.85], [-7.25, 4.34, 0.76, 1.85], [5.39, -7.32, 1.85, 0.76]],
   });
   paving(hall, 0, -12.4, 5.4, 8);
-  collider(ctx, 0, 3.4, 8.2, 16.6, 6.8, 0.5);
+  collider(ctx, 0, 3.4, 8.01, 16.6, 6.8, 0.5);
   plasterWall(hall, 0, 7.95, Math.PI, 16.65, 7.12);
   for (const sign of [-1, 1]) {
-    collider(ctx, sign * 8.2, 3.4, 0, 0.5, 6.8, 16.6);
-    collider(ctx, sign * 5, 3.4, -8.2, 6.6, 6.8, 0.5);
-    collider(ctx, sign * 2.5, 2.2, -12.2, 0.5, 4.4, 8.2);
+    collider(ctx, sign * 8.01, 3.4, 0, 0.5, 6.8, 16.6);
+    collider(ctx, sign * 5, 3.4, -8.01, 6.6, 6.8, 0.5);
+    collider(ctx, sign * 2.31, 2.2, -12.2, 0.5, 4.4, 8.2);
     const wall = plasterWall(hall, sign * 7.95, 0, -sign * Math.PI / 2, 16.65, 7.12);
     paintedRail(wall, 0, 6.53, 0, 16.66, 0.32, 0.2);
     plasterWall(hall, sign * 2.25, -12.2, -sign * Math.PI / 2, 8.25, 4.45, '#937B68');
     for (const south of [-5.95, 5.95]) {
-      rubble(hall, sign * 7.36, 0, south, 11, sign * south * 4, 0.88);
-      vessel(hall, sign * 6.8, 0, south + 0.46, 0.86);
+      rubble(hall, sign * 7.42, 0, south + Math.sign(south) * 0.36, 11, sign * south * 4, 0.62, ctx);
+      fitCollider(ctx, vessel(hall, sign * 6.52, 0, south, 0.86), 'corner_jar');
       cobweb(hall, [sign * 7.84, 6.68, south], -sign * 1.66, 1.63);
     }
   }
   collider(ctx, 0, 5.3, -8.2, 3.6, 3, 0.5);
-  collider(ctx, 0, 2.2, -16.2, 5.6, 4.4, 0.5);
+  collider(ctx, 0, 2.2, -15.77, 5.6, 4.4, 0.69, 'temple_exit');
   plasterWall(hall, 0, -15.98, 0, 5.6, 4.45);
   plasterWall(hall, 5, -7.95, 0, 6.6, 7.12);
   plasterWall(hall, 0, -7.95, 0, 3.41, 3.51, stone, 3.61);
@@ -70,16 +70,17 @@ function templeWalls(hall: Scenery, ctx: LevelContext, globals: GlobalShaderUnif
   for (const south of [-9.2, -12.2, -15.2]) tieBeam(hall, [-2.32, 3.92, south], [2.32, 3.92, south], 0.76);
   buildCofferedCeiling(hall, 0, 4.35, -12.1, 5.3, 8.4, 3);
   buildCofferedCeiling(hall, 0, 6.94, 0, 16.4, 16.4, 9, 0.64);
-  offeringChest(hall, -7.25, -4.4, Math.PI / 2);
-  offeringChest(hall, 7.25, 4.4, -Math.PI / 2);
-  offeringChest(hall, -7.25, 4.34, Math.PI / 2);
-  offeringChest(hall, 5.39, -7.32, 0);
-  rubble(hall, 7.2, 0, -3.8, 9, 4);
-  rubble(hall, -6.7, 0, -7.17, 13, 3);
-  pedestalLamp(hall, globals, -2.58, 0, -7.1);
-  pedestalLamp(hall, globals, 3.56, 0, -7.06);
-  buildWorldButterLamp(hall, globals, 5.46, 0.82, -7.26);
+  offeringChest(hall, ctx, -7.25, -4.4, Math.PI / 2);
+  offeringChest(hall, ctx, 7.25, 4.4, -Math.PI / 2);
+  offeringChest(hall, ctx, -7.25, 4.34, Math.PI / 2);
+  offeringChest(hall, ctx, 5.39, -7.32, 0);
+  rubble(hall, 7.2, 0, -3.8, 9, 4, 1, ctx);
+  rubble(hall, -6.7, 0, -7.17, 13, 3, 1, ctx);
+  pedestalLamp(hall, ctx, globals, -2.58, 0, -7.1);
+  pedestalLamp(hall, ctx, globals, 3.56, 0, -7.06);
+  buildWorldButterLamp(hall, globals, 5.46, 0.82, -7.51);
   buildWorldButterLamp(hall, globals, -1.74, 0.04, -13.3);
+  collider(ctx, -1.74, 0.24, -13.3, 0.41, 0.42, 0.41);
 }
 
 interface MuralNode {
@@ -116,7 +117,10 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
   // 2D Planar Wrathful Mural Deity stepping out of East wall!
   let deityMesh!: THREE.Mesh;
   let deityActive = false;
-  let deityPos = new THREE.Vector3(7.4, 2.2, 0);
+  const deityPos = new THREE.Vector3();
+  const solids: AABBCollider[] = [];
+  const pursue = createPursuit(solids, 0.96, -6.75, 6.75, -6.75, 6.75);
+  let moveDeity!: ReturnType<typeof movingBody>;
   let directGazeTimer = 0;
   let escapedHall = false;
 
@@ -133,7 +137,7 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
     subtitle: '中层 · 古格红庙壁画殿',
 
     build(context: LevelContext) {
-      ctx = context;
+      ctx = collectSolids(context, solids);
       root = new Scenery();
       ctx.scene.add(root);
 
@@ -142,7 +146,7 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
       covenantRestored = false;
       northGateOpenProgress = 0;
       deityActive = false;
-      deityPos.set(7.4, 2.2, 0);
+      deityPos.set(6.75, 2.2, 0);
       directGazeTimer = 0;
       escapedHall = false;
 
@@ -190,12 +194,8 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
       shaft(root, globals, windowCenter, lightFoot, 0.72, 1.67, '#FFE0A4');
       buildGugeAltarEnsemble(root, ctx);
       buildWorldButterLamp(root, globals, 0, 0.992, 0.017, 1.29);
-      northGateMesh = portal(root, globals, 0, 0, -8.1, 3.4, 3.6);
-      northGateCol = {
-        id: 'red_north_gate',
-        minX: -1.7, maxX: 1.7, minY: 0, maxY: 3.6, minZ: -8.5, maxZ: -7.7, enabled: true,
-      };
-      ctx.addCollider(northGateCol);
+      northGateMesh = portal(root, ctx, globals, 0, 0, -8.1, 3.4, 3.6);
+      northGateCol = fitCollider(ctx, northGateMesh, 'red_north_gate');
       // Pickup Damaru Hand Drum
       const damaruProp = drum(root, -0.55, 1.164, 0.1, 0.181, 0.48, true).bake(globals, false);
       if (ctx.inventory.hasDamaru) damaruProp.visible = false;
@@ -369,8 +369,7 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
       });
 
       // North Gate Covenant Restoration Pedestal (正插复约机关)
-      collider(ctx, 2.3, 0.55, -7.2, 0.9, 1.1, 0.9);
-      cabinet(root, 2.3, 0, -7.2, 0, 0.9, 0.9, 1.1);
+      fitCollider(ctx, cabinet(root, 2.3, 0, -7.02, 0, 0.9, 0.9, 1.1));
       const sealOrb = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.24, 0),
         createCelMaterial(globals, {
@@ -380,7 +379,7 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
           preserveColorInThangka: 1.0,
         })
       );
-      sealOrb.position.set(2.3, 1.35, -7.2);
+      sealOrb.position.set(2.3, 1.35, -7.02);
       root.add(sealOrb);
 
       ctx.addInteractable({
@@ -406,6 +405,8 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
           ctx.physiology.bloodOxygen = Math.min(ctx.physiology.bloodOxygen, 19);
           deityActive = true;
           deityMesh.visible = true;
+          moveDeity(deityPos);
+          pursue.face(deityMesh, ctx.getPlayerPosition(), 4.2, 4.75);
           ctx.saySequence(['VO_LIN_ACT2_06', 'VO_GHA_ECHO_04'], 0.6);
           ctx.setObjective('壁画愤怒相降维步出墙体！按 F 吸氧压退无明，绕木柱勿直视其脸，待北门升至半人高按 C 弯腰滑铲冲出！');
         },
@@ -417,6 +418,7 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
       deityMesh.position.copy(deityPos);
       deityMesh.visible = false;
       root.add(deityMesh);
+      moveDeity = movingBody(context, deityMesh, 0.75, 4.4, 'wrathful_deity');
 
       // North Stairwell: Tape 03 + Exit Door to Act 3 Opera Stage!
       const tape3 = fieldRecorder(root, globals, 1.2, 0.15, -11.5);
@@ -437,7 +439,7 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
         },
       });
 
-      const exitDoor = portal(root, globals, 0, 0, -15.52, 2.8, 3.6);
+      const exitDoor = portal(root, ctx, globals, 0, 0, -15.52, 2.8, 3.6);
       ctx.addInteractable({
         id: 'act2_to_act3',
         mesh: exitDoor,
@@ -468,14 +470,7 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
       // North Stone Gate grinds open slowly over 9 seconds (passable crouched once half open!)
       if (covenantRestored && northGateOpenProgress < 1.0) {
         northGateOpenProgress = Math.min(1.0, northGateOpenProgress + dt * 0.13);
-        const liftY = northGateOpenProgress * 2.6;
-        northGateMesh.position.y = 1.8 + liftY;
-        if (northGateCol) {
-          northGateCol.minY = liftY;
-          if (northGateOpenProgress > 0.45) {
-            northGateCol.isLowDoorHeader = true; // Now crouch-slidable!
-          }
-        }
+        if (northGateCol) liftGate(northGateMesh, northGateCol, northGateOpenProgress * 2.6);
       }
 
       // Escaped into north corridor -> banish deity & play Tape 03 prompt!
@@ -483,6 +478,7 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
         escapedHall = true;
         deityActive = false;
         deityMesh.visible = false;
+        moveDeity(deityPos);
         ctx.sayLine('VO_LIN_ACT2_07');
         ctx.setObjective('收起走廊地面的【录音笔 03】，推开前方木门前往中上层【废弃露天藏戏台】');
       }
@@ -493,17 +489,12 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
         const dist = toPlayer.length();
 
         // Always billboard flat toward player (pure 2D paper plane!) with 12 FPS stepped hover
-        deityMesh.lookAt(p.x, deityPos.y, p.z);
         if (dist > 0.8) {
-          toPlayer.normalize();
-          deityPos.x += toPlayer.x * 2.05 * dt;
-          deityPos.z += toPlayer.z * 2.05 * dt;
+          pursue.advance(deityPos, p, 2.05 * dt);
+          moveDeity(deityPos);
         }
-        deityMesh.position.set(
-          Math.round(deityPos.x * 16) / 16,
-          2.25 + Math.sin(stepped12 * 5.0) * 0.16,
-          Math.round(deityPos.z * 16) / 16
-        );
+        deityMesh.position.y = 2.37 + Math.sin(stepped12 * 5.0) * 0.16;
+        pursue.face(deityMesh, p, 4.2, 4.75);
 
         // Check whether player is occluded behind one of the 4 painted columns
         let blockedByPillar = false;
@@ -531,7 +522,7 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
           if (directGazeTimer > 2.3) {
             directGazeTimer = 0;
             const saved = ctx.triggerSungwaOrDie('直视红庙无面愤怒相超过两秒，意识遭壁画吞噬！——请绕四根彩绘木柱遮挡视线，切勿直视。');
-            if (saved) deityPos.set(6.5, 2.2, 4.0);
+            if (saved) deityPos.set(6.25, 2.2, 1.4);
           }
         } else {
           directGazeTimer = Math.max(0, directGazeTimer - dt * 1.4);
@@ -539,7 +530,7 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
 
         if (dist < 1.35) {
           const saved = ctx.triggerSungwaOrDie('被降维步出墙体的壁画护法吞噬！——快按 F 吸氧，待北门升至半人高按 C 弯腰滑出！');
-          if (saved) deityPos.set(6.5, 2.2, 4.0);
+          if (saved) deityPos.set(6.25, 2.2, 1.4);
         }
       }
     },

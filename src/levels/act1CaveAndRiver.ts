@@ -13,25 +13,25 @@ import { loadArtTexture } from '../textures/assetLibrary';
 import { PALETTE } from '../data/palette';
 import {
   bell, buildKneelingMummy, buildPrayerFlagString, buildRedBellCord, buildStandingRolangs, buildTibetanLowDoor,
-  buildTsaTsaCluster, buildWorldButterLamp, pedestalLamp,
+  buildTsaTsaCluster, buildWorldButterLamp, collectSolids, createPursuit, movingBody, pedestalLamp,
 } from './levelUtils';
 import {
-  Point, Scenery, bowl, bridge, buildDetailedDryWell, caveShell, cobweb, collider, fieldNote, gold, ivory, ochre,
+  Point, Scenery, bowl, bridge, buildDetailedDryWell, caveShell, cobweb, collider, fieldNote, fitCollider, gold, ivory, liftGate, ochre,
   offeringChest, paving, phurba, portal, randomAt, red, releaseLevel, rockFace, rubble, scroll, shaft,
   stone, surface, tau, timber, vessel, walnut,
 } from './sceneArchitecture';
 
 function sealedChamber(cave: Scenery, ctx: LevelContext, globals: GlobalShaderUniforms) {
   const chamber = cave.at(7.34, 0, 3.03, -Math.PI / 2);
-  caveShell(chamber, 3.12, -3.68, 6.74, 4.24, 7);
+  caveShell(chamber, 3.12, -3.68, 6.74, 4.24, 7, false, false, ctx, 0.82);
   rockFace(chamber, 0, -2.81, 9.5, 4.84, 0, 3);
-  chamber.rock(-2.91, 0.64, -2.56, 0.58, 1.9, 0.62, 74, ochre, 1);
-  chamber.rock(2.77, 0.89, -2.48, 0.67, 2.11, 0.71, 77, stone, 1);
+  fitCollider(ctx, chamber.rock(-2.91, 0.64, -2.56, 0.58, 1.9, 0.62, 74, ochre, 1));
+  fitCollider(ctx, chamber.rock(2.77, 0.89, -2.48, 0.67, 2.11, 0.71, 77, stone, 1));
   cobweb(chamber, [2.71, 3.66, -2.69], -1.21, 1.69, 0.28);
-  collider(ctx, 10.2, 1.9, 3, 0.5, 3.8, 7.6);
-  collider(ctx, 7.4, 1.9, -0.6, 5.8, 3.8, 0.5);
-  collider(ctx, 7.4, 1.9, 6.6, 5.8, 3.8, 0.5);
-  collider(ctx, 8.9, 0.48, 3, 1.4, 0.96, 2.6);
+  collider(ctx, 10.12, 1.9, 3, 0.5, 3.8, 7.6);
+  collider(ctx, 7.4, 1.9, -0.32, 5.8, 3.8, 0.5);
+  collider(ctx, 7.4, 1.9, 6.38, 5.8, 3.8, 0.5);
+  collider(ctx, 8.9, 1.3, 3, 1.56, 2.6, 2.64, 'chamber_altar');
   const table = cave.at(8.9, 0, 3, -Math.PI / 2);
   for (const sign of [-1, 1]) {
     table.slab(sign * 0.914, 0.385, 0, 0.51, 0.79, 1.24, '#816B54', 'rock', 0.081);
@@ -63,8 +63,9 @@ function sealedChamber(cave: Scenery, ctx: LevelContext, globals: GlobalShaderUn
     }
   }
   scroll(table, 0.82, 0.975, 0.43, 0.12);
-  const door = cave.at(6.75, 0, 0.09);
-  portal(door, globals, 0, 0, 0, 1.87, 2.61);
+  const door = cave.at(7.14, 0, 0.09);
+  portal(door, ctx, globals, 0, 0, 0, 1.87, 2.61);
+  collider(ctx, 7.14, 1.31, 0.27, 2.4, 2.62, 1.04, 'sealed_door');
   for (const sign of [-1, 1]) {
     for (const offset of [0, 0.68]) {
       door.cord([[-1.14, 1.38 + sign * 0.74, 0.58], [0, 1.24 + offset * 0.41, 0.35], [1.14, 1.38 - sign * (0.74 - offset), 0.58]], 0.031, red);
@@ -97,7 +98,8 @@ function sealedChamber(cave: Scenery, ctx: LevelContext, globals: GlobalShaderUn
       pillar.cord(knots, 0.022, red, 'cloth', 72);
       bell(pillar, -0.53, 1.76 + sign * 0.42, sign * 0.34);
     }
-    rubble(pillar, 0, 0, 0, 7, south);
+    fitCollider(ctx, pillar, 'chamber_pillar');
+    rubble(pillar, 0, 0, 0, 7, south, 1, ctx);
   }
   buildRedBellCord(cave, [4.8, 3.17, 0.41], [9.8, 3.03, 5.8], 6);
   buildRedBellCord(cave, [4.8, 3.04, 5.6], [9.8, 3.11, 0.4], 5);
@@ -112,18 +114,18 @@ function dryCavern(cave: Scenery, ctx: LevelContext, globals: GlobalShaderUnifor
     contacts: [[0, -9.8, 2.24, 2.24], [-2.5, 3.2, 1.35, 1.39], [8.9, 3, 1.36, 2.41],
       [4.93, 0.89, 0.95, 0.96], [4.93, 5.27, 0.95, 0.96], [1.78, -1.58, 0.65, 0.65]],
   });
-  caveShell(entry, 9.4, -3.28, 9.24, 4.93, 1, true);
+  caveShell(entry, 9.4, -3.28, 9.24, 4.93, 1, true, false, ctx);
   rockFace(entry, 0, 8.1, 13, 5.83, Math.PI);
   collider(ctx, 0, 1.9, 8.2, 10, 3.8, 0.5);
-  collider(ctx, -4.8, 1.9, 2.8, 0.5, 3.8, 11.2);
-  for (const south of [-1.1, 6.8]) collider(ctx, 4.6, 1.9, south, 0.5, 3.8, 3.2);
+  collider(ctx, -3.9, 1.9, 2.8, 0.5, 3.8, 11.2);
+  for (const south of [-1.1, 6.8]) collider(ctx, 4.44, 1.9, south, 0.5, 3.8, 3.2);
   for (let index = 0; index < 6; index++) {
     const south = 6.9 - 1.68 * index;
-    entry.rock(-4.43, 0.5, south, 0.83, 1.28, 1.21, index, '#7D654F', 1);
-    rubble(entry, -3.66, 0, south, 9, index);
+    fitCollider(ctx, entry.rock(-4.43, 0.5, south, 0.83, 1.28, 1.21, index, '#7D654F', 1));
+    rubble(entry, -3.66, 0, south, 9, index, 1, ctx);
   }
-  collider(ctx, -2.5, 0.45, 3.2, 1.2, 0.9, 1.4);
-  entry.rock(-2.92, 0.36, 3.2, 1.04, 0.64, 0.94, 3);
+  collider(ctx, -2.5, 0.65, 3.2, 1.34, 1.3, 1.48);
+  fitCollider(ctx, entry.rock(-2.92, 0.36, 3.2, 1.04, 0.64, 0.94, 3));
   entry.slab(-2.5, 0.783, 3.2, 1.32, 0.234, 1.46, stone, 'rock', 0.067);
   bowl(entry, -2.74, 0.9, 3.69, 0.79);
   for (const sign of [-1, 1]) {
@@ -131,10 +133,11 @@ function dryCavern(cave: Scenery, ctx: LevelContext, globals: GlobalShaderUnifor
       const ledge = entry.rock(sign * (3.71 + 0.14 * layer), 0.22 + 1.38 * layer, -2.12,
         1.24, 0.91, 0.71, sign * (layer + 4), '#80684F', 1);
       ledge.rotation.z = sign * (0.27 + layer * 0.12);
+      if (layer < 2) fitCollider(ctx, ledge);
     }
-    rubble(entry, sign * 3.16, 0, -1.46, 9, 5 + sign);
+    rubble(entry, sign * 3.16, 0, -1.46, 9, 5 + sign, 1, ctx);
   }
-  pedestalLamp(entry, globals, 1.78, 0, -1.58);
+  pedestalLamp(entry, ctx, globals, 1.78, 0, -1.58);
   buildRedBellCord(entry, [-3.86, 3.76, -1.34], [3.92, 3.37, -1.41], 9);
   buildPrayerFlagString(entry, globals, [-4.16, 4.08, -1.18], [3.96, 3.46, -1.92], 16, 0.19);
   cobweb(entry, [0.72, 1.17, -2.19], -0.62, 0.68);
@@ -142,38 +145,40 @@ function dryCavern(cave: Scenery, ctx: LevelContext, globals: GlobalShaderUnifor
   cobweb(entry, [-4.14, 3.13, -1.97], 2.41, 2.07, -0.27);
   entry.bake(globals);
   const cavern = cave.at(0, 0, 0);
-  caveShell(cavern, -2.12, -17.79, 10.12, 5.81, 2);
+  caveShell(cavern, -2.12, -17.79, 10.12, 5.81, 2, false, false, ctx);
   for (const sign of [-1, 1]) {
-    collider(ctx, sign * 5.2, 1.9, -9.9, 0.5, 3.8, 14.4);
-    collider(ctx, sign * 3.4, 1.9, -17, 3.8, 3.8, 0.5);
-    rockFace(cavern, sign * 3.96, -16.95, 4.98, 6.51, 0, sign * 4);
+    collider(ctx, sign * 4.57, 1.9, -9.9, 0.5, 3.8, 14.4);
+    collider(ctx, sign * 5, 1.9, -17.11, 7, 3.8, 1.06);
+    rockFace(cavern, sign * 4.02, -16.95, 4.98, 6.51, 0, sign * 4);
     cobweb(cavern, [sign * 4.91, 3.52, -6.12], -sign * 1.87, 2.11, sign * 0.59);
-    rubble(cavern, sign * 4.34, 0, -6.28, 12, 5 + sign);
+    rubble(cavern, sign * 4.34, 0, -6.28, 12, 5 + sign, 1, ctx);
   }
   cavern.rock(0, 5.61, -17, 2.98, 1.84, 1.02, 14, ochre, 1);
   buildDetailedDryWell(cavern, ctx);
   buildTsaTsaCluster(cavern, globals);
-  offeringChest(cavern, 4.05, -14.7, -Math.PI / 2);
+  offeringChest(cavern, ctx, 3.76, -14.7, -Math.PI / 2);
   shaft(cavern, globals, [0.78, 5.79, -10.68], [-0.39, -0.08, -9.73], 0.33, 1.95, '#EEE8CD');
   for (let index = 0; index < 5; index++) {
     const angle = [0.27, 1.023, 2.169, 4.12, 5.55][index];
-    buildKneelingMummy(cavern, Math.cos(angle) * 2.89, -9.8 + Math.sin(angle) * 2.89, -Math.PI / 2 - angle, index);
+    buildKneelingMummy(cavern, ctx, Math.cos(angle) * 2.89, -9.8 + Math.sin(angle) * 2.89, -Math.PI / 2 - angle, index);
   }
   cavern.bake(globals);
-  return buildKneelingMummy(cave, -2.6, -10.5, 1.31, 5).bake(globals);
+  const sleeper = buildKneelingMummy(cave, ctx, -2.6, -10.5, 1.31, 5);
+  sleeper.body.bake(globals);
+  return sleeper;
 }
 
 function riverGrotto(cave: Scenery, ctx: LevelContext, globals: GlobalShaderUniforms) {
   const river = cave.at(0, 0, 0);
   for (const sign of [-1, 1]) {
     collider(ctx, sign * 8.5, 2.2, -28, 0.6, 4.4, 22);
-    rockFace(river, sign * 5.46, -17.23, 8, 8.4, Math.PI, sign + 3);
+    rockFace(river, sign * 5.53, -17.23, 8, 8.4, Math.PI, sign + 3);
     for (const south of [-20.5, -32.2]) {
       const east = sign * (south < -25 ? 5.2 : 4.8);
-      river.rock(east + sign * 0.74, -0.19, south, 1.89, 0.81, 1.58, south, '#63584F', 1);
-      river.rock(east + sign * 1.09, 2.81, south - 1.69, 1.41, 4.82, 1.81, south + 2, '#716454', 1);
+      fitCollider(ctx, river.rock(east + sign * 0.74, -0.19, south, 1.89, 0.81, 1.58, south, '#63584F', 1));
+      fitCollider(ctx, river.rock(east + sign * 1.09, 2.81, south - 1.69, 1.41, 4.82, 1.81, south + 2, '#716454', 1));
       river.rock(east + sign * 0.13, 5.45, south - 1.92, 2.21, 1.79, 2.24, south + sign, '#7D6E5B', 1);
-      pedestalLamp(river, globals, east, 0.37, south);
+      pedestalLamp(river, ctx, globals, east, 0.37, south);
       const seal = river.at(east + sign * 0.37, 2.74, south + 0.081, -sign * 0.25);
       for (const radius of [0.275, 0.407]) seal.ring(0, 0, 0, radius, 0.014, gold, 'gilt', 24);
       for (let index = 0; index < 8; index++) {
@@ -181,11 +186,29 @@ function riverGrotto(cave: Scenery, ctx: LevelContext, globals: GlobalShaderUnif
       }
     }
   }
-  collider(ctx, 0, 2.2, -39, 17.6, 4.4, 0.6);
+  collider(ctx, 0, 2.2, -38.45, 17.6, 4.4, 0.64, 'river_exit');
   caveShell(river, -16.76, -40.13, 16.62, 7.13, 3, false, true);
   rockFace(river, 0, -39.14, 21, 8.4);
-  bridge(river, -17.57, -26.21, 0.168, 2.67, 0.061, 0);
-  bridge(river, -31.48, -36.91, 0.168, 2.67, 0.05, 6);
+  bridge(river, ctx, -17.57, -26.21, 0.168, 3.02, 0.061, 0);
+  bridge(river, ctx, -31.48, -36.91, 0.168, 3.02, 0.05, 6);
+  ctx.addElevationZone({
+    minX: -3.16, maxX: 3.16, minZ: -31.96, maxZ: -25.64,
+    getFloorY: (east, south) => {
+      const radius = Math.hypot(east, south + 28.8);
+      return radius > 3.16 ? 0 : THREE.MathUtils.clamp(0.396 - (radius - 2.3) * 0.45, 0.222, 0.396);
+    },
+  });
+  ctx.addElevationZone({
+    minX: -2, maxX: 2, minZ: -38.4, maxZ: -36.44,
+    getFloorY: (_east, south) => Math.min(0.47, 0.17 + (-36.44 - south) * 0.31),
+  });
+  for (const sign of [-1, 1]) {
+    collider(ctx, sign * 2.02, 0.9, -37.45, 0.22, 2, 2);
+    for (let row = -6; row <= 6; row++) {
+      const edge = Math.sqrt(3.09 ** 2 - (row * 0.42) ** 2);
+      collider(ctx, sign * (edge + 0.42), 0.85, -28.8 + row * 0.42, 0.84, 2, 0.44, 'island_rim');
+    }
+  }
   const altar = river.at(0, 0, -28.8);
   altar.turned(0, 0, 0, [[3.34, -0.16], [3.07, 0.18], [2.64, 0.18], [2.43, 0.29], [2.3, 0.396], [0, 0.396]], stone, 'paving', 24);
   for (let index = 0; index < 22; index++) {
@@ -193,16 +216,20 @@ function riverGrotto(cave: Scenery, ctx: LevelContext, globals: GlobalShaderUnif
     ring.slab(0, 0.101, 2.867, 0.808, 0.241, 0.57, index % 2 ? '#827260' : ochre, 'rock', 0.055);
   }
   for (const radius of [1.06, 1.28, 1.96, 2.18]) altar.ring(0, 0.402, 0, radius, 0.02, '#987450', 'metal', 48).rotation.x = Math.PI / 2;
-  for (const [east, south, size] of [[-1.53, 1.26, 2.13], [-2.08, -1.03, 2.77], [0.87, -1.93, 3.47], [2.09, -0.84, 2.69], [1.48, 1.23, 1.92]]) {
+  for (const [east, south, size] of [[-1.53, 1.26, 2.13], [-2.08, -1.03, 2.77], [0.98, -1.93, 3.47], [2.09, -0.84, 2.69], [1.48, 1.23, 1.92]]) {
     const idol = phurba(altar, east, 0.35, south, size);
-    idol.rotation.z = size > 3 ? 0.24 : -0.16 * east;
-    idol.rotation.x = south * 0.094;
+    idol.rotation.z = size > 3 ? 0.055 : -0.16 * east;
+    idol.rotation.x = south * (size > 3 ? 0.045 : 0.094);
+    fitCollider(ctx, idol, 'island_phurba');
   }
-  altar.cord([[-2.11, 1.57, 1.26], [-2.36, 1.14, 0], [-2.13, 1.71, -1.17], [-0.97, 1.41, -1.72], [0.44, 2.07, -1.93]], 0.023, '#A58D6F');
-  altar.cord([[0.44, 2.07, -1.93], [1.5, 1.47, -1.39], [2.38, 1.65, -0.57], [2.49, 1.06, 0.52], [2.01, 1.31, 1.23]], 0.02, red);
-  buildWorldButterLamp(altar, globals, -0.56, 0.41, 0.36, 1.17);
-  bowl(altar, 0.94, 0.41, 0.65);
-  vessel(altar, 1.24, 0.41, 0.47, 0.49);
+  fitCollider(ctx, altar.cord([[-1.82, 1.57, 1.4], [-2.36, 1.14, 0], [-2.52, 1.71, -1.17]], 0.023, '#A58D6F'));
+  altar.cord([[-2.52, 1.71, -1.17], [-0.97, 2.57, -1.72], [0.86, 2.66, -2.13]], 0.023, '#A58D6F');
+  fitCollider(ctx, altar.cord([[0.86, 2.66, -2.13], [1.5, 1.47, -1.39], [2.47, 1.65, -0.94]], 0.02, red));
+  fitCollider(ctx, altar.cord([[2.47, 1.65, -0.94], [2.49, 1.06, 0.52], [1.71, 1.31, 1.34]], 0.02, red));
+  buildWorldButterLamp(altar, globals, -0.84, 0.41, 0.36, 1.17);
+  collider(ctx, -0.84, 0.65, -28.44, 0.47, 0.5, 0.47);
+  fitCollider(ctx, bowl(altar, 0.94, 0.41, 0.65));
+  fitCollider(ctx, vessel(altar, 1.38, 0.41, 0.43, 0.49));
   for (const south of [-21.88, -33.77]) {
     for (const sign of [-1, 1]) buildPrayerFlagString(river, globals, [sign * 6.47, 4.71, south], [0, 5.61, south + 1.45], 12, 0.54);
     river.cord([[0, 5.61, south + 1.45], [0.041, 6.5, south + 1.45], [0.13, 8.29, south + 1.43]], 0.023, walnut);
@@ -232,6 +259,10 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
   let rolangs!: ReturnType<typeof buildStandingRolangs>;
   let rolangsState: 'dormant' | 'chasing' | 'pinned' = 'dormant';
   let rolangsPos = new THREE.Vector3(-2.6, 0, -10.5);
+  const solids: AABBCollider[] = [];
+  const pursue = createPursuit(solids, 0.42, -3.95, 3.95, -16.2, -3.58);
+  const doorway = new THREE.Vector3(-0.97, 0, -3.72);
+  let moveRolangs!: ReturnType<typeof movingBody>;
   let doorWardedTimer = 0; // TAL-02 Dharani strip active holdback timer (18s)
   let wardStripMesh!: THREE.Mesh;
   let wardStripMat!: THREE.ShaderMaterial;
@@ -264,7 +295,7 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
     subtitle: '底层干尸洞 · 镇魔密室 · 镇水暗河',
 
     build(context: LevelContext) {
-      ctx = context;
+      ctx = collectSolids(context, solids);
       root = new Scenery();
       ctx.scene.add(root);
 
@@ -553,8 +584,11 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
 
           // Ro-langs rises rigidly!
           rolangsState = 'chasing';
-          sleeper.visible = false;
+          sleeper.body.visible = false;
+          sleeper.box.enabled = false;
           rolangs.group.visible = true;
+          moveRolangs(rolangsPos);
+          pursue.face(rolangs.group, ctx.getPlayerPosition(), 1.55, 2.13, 0.15);
           ctx.sayLine('VO_LIN_ACT1_04');
           ctx.setObjective('起尸苏醒！立刻按 C 弯腰钻回 1.15m 矮门！在门外按 T 贴【驱邪咒条】或按 E 钉入【金刚橛】定格它');
         },
@@ -565,10 +599,10 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
       rolangs.group.position.copy(rolangsPos);
       rolangs.group.visible = false;
       root.add(rolangs.group);
+      moveRolangs = movingBody(context, rolangs.group, 0.36, 2.05, 'cave_rolangs');
 
-      riverGateMesh = portal(root, globals, 0, 0, -17, 3, 3.2);
-      riverGateCol = { id: 'river_gate', minX: -1.5, maxX: 1.5, minY: 0, maxY: 3.2, minZ: -17.3, maxZ: -16.7, enabled: true };
-      ctx.addCollider(riverGateCol);
+      riverGateMesh = portal(root, ctx, globals, 0, 0, -17, 3, 3.2);
+      riverGateCol = fitCollider(ctx, riverGateMesh, 'river_gate');
 
       const leverMesh = new THREE.Mesh(
         new THREE.CylinderGeometry(0.06, 0.08, 0.85, 8),
@@ -583,6 +617,7 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
       leverMesh.add(handle.bake(globals));
       root.rod([2.2, 1.25, -17.25], [2.2, 1.25, -16.5], 0.162, '#645548', 'metal', 0.134);
       root.ring(2.2, 1.25, -16.51, 0.141, 0.023);
+      collider(ctx, 2.2, 1.25, -16.58, 0.35, 1.05, 0.71);
 
       ctx.addInteractable({
         id: 'act1_river_lever',
@@ -594,7 +629,6 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
           if (riverGateOpen) return;
           riverGateOpen = true;
           leverMesh.rotation.x = -0.5;
-          if (riverGateCol) riverGateCol.enabled = false;
           ctx.removeInteractable('act1_river_lever');
           ctx.playSound('collapse', 0.65);
           ctx.addScreenShake(0.14);
@@ -625,11 +659,12 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
       root.add(khorloAltarMesh);
 
       // Pickup Phurba #2 + Penicillin Vial + Tape 02 on Mandala Island!
-      const phurba2 = root.at(0.3, 0.85, -28.8);
+      const phurba2 = root.at(0.61, 0.85, -28.8);
       phurba(phurba2, 0, -0.449, 0, 0.839);
       phurba2.slab(-0.19, -0.384, 0.44, 0.17, 0.083, 0.28, '#594C45', 'metal', 0.018);
       phurba2.orb(0, 0.204, 0, 0.082, 0.071, 0.082, PALETTE.glowTurquoise, 'gilt');
       phurba2.bake(globals);
+      const relicBox = collider(ctx, 0.63, 0.82, -28.8, 0.22, 0.85, 0.23, 'island_relics');
 
       ctx.addInteractable({
         id: 'act1_island_relics',
@@ -641,6 +676,7 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
           if (gotPhurba2) return;
           gotPhurba2 = true;
           phurba2.visible = false;
+          relicBox.enabled = false;
           ctx.removeInteractable('act1_island_relics');
           ctx.inventory.phurbaOwned = 2;
           ctx.inventory.phurbaHeld = Math.min(2, ctx.inventory.phurbaHeld + 1);
@@ -652,7 +688,7 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
       });
 
       // Exit portal door to Act 2 Red Temple (z = -37.2)
-      const exitDoor = portal(root, globals, 0, 0.47, -38.22, 2.6, 3.4);
+      const exitDoor = portal(root, ctx, globals, 0, 0.47, -38.22, 2.6, 3.4);
       ctx.addInteractable({
         id: 'act1_to_act2',
         mesh: exitDoor,
@@ -693,8 +729,8 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
       }
 
       // Slide North Gate up smoothly when lever pulled
-      if (riverGateOpen && riverGateMesh.position.y < 4.5) {
-        riverGateMesh.position.y += dt * 1.4;
+      if (riverGateOpen && riverGateCol && riverGateCol.minY < 2.9) {
+        liftGate(riverGateMesh, riverGateCol, Math.min(2.9, riverGateCol.minY + dt * 1.4));
       }
 
       // First entry into Dry Well Chamber triggers narrative
@@ -743,18 +779,10 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
         const arrayFrozen = goldArrayTimer > 0 && distToDoor < 5.2;
 
         if (!arrayFrozen && dist > 0.4) {
-          toPlayer.normalize();
-          // Rigid slow turn + 1.85 m/s lumbering stalk
-          const nextZ = rolangsPos.z + toPlayer.z * 1.85 * dt;
-          const nextX = rolangsPos.x + toPlayer.x * 1.85 * dt;
-
-          // FOLK HORROR RULE: Ro-langs is 1.88m rigid spine & CANNOT pass through z = -2.6 (1.15m Low Door)!
-          const blockedByLowDoor = rolangsPos.z < -2.6 && nextZ >= -3.15;
-          const blockedByRiverGate = !riverGateOpen && nextZ < -16.2;
-
-          if (blockedByLowDoor) {
-            rolangsPos.z = -3.15;
-            rolangsPos.x += (0 - rolangsPos.x) * Math.min(1, dt * 1.8);
+          const atDoor = p.z > -3.58;
+          pursue.advance(rolangsPos, atDoor ? doorway : p, 1.85 * dt);
+          moveRolangs(rolangsPos);
+          if (atDoor && distToDoor < 1.6) {
             if (elapsed - lastDoorHitSound > 1.85) {
               lastDoorHitSound = elapsed;
               if (doorWardedTimer > 0) {
@@ -766,24 +794,11 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
                 if (p.z > -2.2) ctx.sayLine('VO_LIN_ACT1_05');
               }
             }
-          } else if (!blockedByRiverGate) {
-            // Simple dodge around dry well at (0, -9.8)
-            const wellDist = Math.hypot(nextX, nextZ + 9.8);
-            if (wellDist > 1.75) {
-              rolangsPos.x = Math.max(-4.5, Math.min(4.5, nextX));
-              rolangsPos.z = Math.max(-16.2, Math.min(-3.15, nextZ));
-            } else {
-              rolangsPos.x += (rolangsPos.x >= 0 ? 1 : -1) * 1.6 * dt;
-            }
           }
 
           // 10 FPS stepped limb & stride animation!
-          rolangs.group.position.set(
-            Math.round(rolangsPos.x * 18) / 18,
-            Math.abs(Math.sin(stepped10 * 5.5)) * 0.08,
-            Math.round(rolangsPos.z * 18) / 18
-          );
-          rolangs.group.rotation.y = Math.atan2(p.x - rolangsPos.x, p.z - rolangsPos.z);
+          rolangs.group.position.y = Math.abs(Math.sin(stepped10 * 5.5)) * 0.08;
+          pursue.face(rolangs.group, p, 1.55, 2.13, 0.15);
           rolangs.leftLeg.rotation.x = Math.sin(stepped10 * 5.5) * 0.45;
           rolangs.rightLeg.rotation.x = -Math.sin(stepped10 * 5.5) * 0.45;
           rolangs.armsGroup.rotation.x = Math.sin(stepped10 * 4.0) * 0.14;
@@ -799,6 +814,8 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
           if (saved) {
             // Push Ro-langs back after Sungwa burst
             rolangsPos.set(-3.2, 0, -11.5);
+            moveRolangs(rolangsPos);
+            pursue.face(rolangs.group, p, 1.55, 2.13, 0.15);
           }
         }
       }

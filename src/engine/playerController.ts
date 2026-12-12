@@ -1,14 +1,9 @@
 import * as THREE from 'three';
-import { AABBCollider } from '../data/types';
+import { AABBCollider, ElevationZone } from '../data/types';
+export type { ElevationZone } from '../data/types';
 
-export interface ElevationZone {
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
-  /** Function returning floor Y at (x, z) */
-  getFloorY: (x: number, z: number) => number;
-}
+const MAX_STEP_UP = 0.42;
+const MAX_SUBSTEP = 0.12;
 
 export class FirstPersonController {
   public position = new THREE.Vector3(0, 0, 0);
@@ -165,29 +160,27 @@ export class FirstPersonController {
     return fwd.normalize();
   }
 
-  private canStandUp(): boolean {
-    const testTop = this.position.y + this.STAND_HEIGHT + 0.08;
-    const r = this.PLAYER_RADIUS * 0.9;
-    for (const c of this.colliders) {
-      if (c.enabled === false) continue;
-      if (
-        this.position.x + r > c.minX &&
-        this.position.x - r < c.maxX &&
-        this.position.z + r > c.minZ &&
-        this.position.z - r < c.maxZ &&
-        testTop > c.minY &&
-        this.position.y + 0.1 < c.maxY
-      ) {
-        return false;
-      }
-    }
-    return true;
+  public getColliders(): readonly Readonly<AABBCollider>[] {
+    return this.colliders;
   }
 
-  private collidesAt(x: number, y: number, z: number, height: number): boolean {
+  public getElevationZones(): readonly Readonly<ElevationZone>[] {
+    return this.elevationZones;
+  }
+
+  public getPlayerRadius(): number {
+    return this.PLAYER_RADIUS;
+  }
+
+  public canStandUp(): boolean {
+    const { x, y, z } = this.position;
+    return !this.collidesAt(x, y, z, this.STAND_HEIGHT);
+  }
+
+  public collidesAt(x: number, y: number, z: number, height = this.crouching ? this.CROUCH_HEIGHT : this.STAND_HEIGHT): boolean {
     const r = this.PLAYER_RADIUS;
-    const feetY = y + 0.18; // allow small step-ups
-    const headY = y + height + 0.06;
+    const feetY = y + 0.14;
+    const headY = y + height + 0.08;
     for (const c of this.colliders) {
       if (c.enabled === false) continue;
       if (
@@ -204,14 +197,32 @@ export class FirstPersonController {
     return false;
   }
 
-  private computeFloorY(x: number, z: number): number {
-    let bestY = this.baseFloorY;
+  public computeFloorY(x: number, z: number): number {
+    let bestY = -Infinity;
     for (const zone of this.elevationZones) {
+      if (zone.minEntryY !== undefined && this.position.y < zone.minEntryY) continue;
       if (x >= zone.minX && x <= zone.maxX && z >= zone.minZ && z <= zone.maxZ) {
         bestY = Math.max(bestY, zone.getFloorY(x, z));
       }
     }
-    return bestY;
+    return bestY === -Infinity ? this.baseFloorY : bestY;
+  }
+
+  private tryStep(x: number, z: number): void {
+    const floor = this.computeFloorY(x, z);
+    const delta = floor - this.position.y;
+    if (delta > MAX_STEP_UP) return;
+    const height = this.crouching ? this.CROUCH_HEIGHT : this.STAND_HEIGHT;
+    if (this.collidesAt(x, Math.min(this.position.y, floor), z, height + Math.abs(delta))) return;
+    this.position.set(x, floor, z);
+  }
+
+  public moveHorizontal(dx: number, dz: number): void {
+    const count = Math.ceil(Math.hypot(dx, dz) / MAX_SUBSTEP);
+    for (let step = 0; step < count; step++) {
+      if (dx) this.tryStep(this.position.x + dx / count, this.position.z);
+      if (dz) this.tryStep(this.position.x, this.position.z + dz / count);
+    }
   }
 
   public update(dt: number, active: boolean): void {
@@ -254,23 +265,7 @@ export class FirstPersonController {
         const vx = (-sinY * forwardInput + cosY * rightInput) * speed * dt;
         const vz = (-cosY * forwardInput - sinY * rightInput) * speed * dt;
 
-        const curH = this.crouching ? this.CROUCH_HEIGHT : this.STAND_HEIGHT;
-
-        // Slide along X then Z
-        const nextX = this.position.x + vx;
-        const floorAtX = this.computeFloorY(nextX, this.position.z);
-        if (!this.collidesAt(nextX, floorAtX, this.position.z, curH)) {
-          this.position.x = nextX;
-        }
-
-        const nextZ = this.position.z + vz;
-        const floorAtZ = this.computeFloorY(this.position.x, nextZ);
-        if (!this.collidesAt(this.position.x, floorAtZ, nextZ, curH)) {
-          this.position.z = nextZ;
-        }
-
-        const targetY = this.computeFloorY(this.position.x, this.position.z);
-        this.position.y += (targetY - this.position.y) * Math.min(1, dt * 14);
+        this.moveHorizontal(vx, vz);
 
         this.isMoving = true;
         this.bobPhase += dt * (this.crouching ? 5.5 : 8.5);
@@ -280,9 +275,7 @@ export class FirstPersonController {
           this.onStepSound();
         }
       } else {
-        // Still settle Y smoothly
-        const targetY = this.computeFloorY(this.position.x, this.position.z);
-        this.position.y += (targetY - this.position.y) * Math.min(1, dt * 12);
+        this.tryStep(this.position.x, this.position.z);
       }
     }
 
@@ -291,18 +284,30 @@ export class FirstPersonController {
 
   private applyCamera(dt: number): void {
     this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 0.8);
-    const shakeX = (Math.random() - 0.5) * this.shakeIntensity;
-    const shakeY = (Math.random() - 0.5) * this.shakeIntensity;
+    const yawShake = (Math.random() - 0.5) * this.shakeIntensity;
+    const pitchShake = (Math.random() - 0.5) * this.shakeIntensity;
     const bobY = this.isMoving ? Math.sin(this.bobPhase) * (this.crouching ? 0.025 : 0.042) : Math.sin(performance.now() * 0.002) * 0.008;
-
+    let eye = this.currentEyeHeight + bobY + pitchShake * 0.08;
+    const { x, y, z } = this.position;
+    const radius = this.PLAYER_RADIUS;
+    const near = this.camera.near;
+    const halfHeight = near * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const clearance = Math.min(radius - 0.04, Math.hypot(near, halfHeight, halfHeight * this.camera.aspect));
+    for (const box of this.colliders) {
+      if (box.enabled === false || box.minY < y + this.CROUCH_HEIGHT || box.minY > y + eye + clearance) continue;
+      if (x + radius > box.minX && x - radius < box.maxX && z + radius > box.minZ && z - radius < box.maxZ) {
+        eye = box.minY - y - clearance;
+        this.currentEyeHeight = Math.min(this.currentEyeHeight, eye);
+      }
+    }
     this.camera.position.set(
-      this.position.x + shakeX,
-      this.position.y + this.currentEyeHeight + bobY + shakeY,
+      this.position.x + yawShake * 0.12,
+      this.position.y + eye,
       this.position.z
     );
     this.camera.rotation.order = 'YXZ';
-    this.camera.rotation.y = this.yaw;
-    this.camera.rotation.x = this.pitch;
-    this.camera.rotation.z = this.isMoving ? Math.cos(this.bobPhase * 0.5) * 0.012 : 0;
+    this.camera.rotation.y = this.yaw + yawShake * 0.13;
+    this.camera.rotation.x = this.pitch + pitchShake * 0.18;
+    this.camera.rotation.z = yawShake * 0.15 + (this.isMoving ? Math.cos(this.bobPhase * 0.5) * 0.012 : 0);
   }
 }

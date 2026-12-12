@@ -4,19 +4,148 @@ import { GlobalShaderUniforms, createCelMaterial } from '../shaders/celMaterial'
 import { createIllustratedSpriteMaterial, createLiveFlameMaterial, createSkyDomeMaterial } from '../shaders/talismanShaders';
 import { loadArtTexture } from '../textures/assetLibrary';
 import {
-  Point, Scenery, blue, collider, gold, ivory, ochre, paintedRail, plasterWall, portalFrame,
+  Point, Scenery, blue, collider, fitCollider, gold, ivory, ochre, paintedRail, plasterWall, portalFrame,
   randomAt, red, rockFace, stone, surface, tau, walnut,
 } from './sceneArchitecture';
 
 const { PI, sin, cos } = Math;
 
+export function collectSolids(context: LevelContext, solids: AABBCollider[]): LevelContext {
+  solids.length = 0;
+  return {
+    ...context,
+    addCollider(box) {
+      solids.push(box);
+      context.addCollider(box);
+    },
+  };
+}
+
+export function movingBody(ctx: LevelContext, actor: THREE.Object3D, radius: number, height: number, id: string) {
+  actor.name = id;
+  const box = collider(ctx, actor.position.x, height / 2, actor.position.z, 2 * radius, height, 2 * radius, id);
+  box.enabled = actor.visible;
+  return (position: THREE.Vector3) => {
+    const player = ctx.getPlayerPosition();
+    if (player.y < height && Math.abs(position.x - player.x) < radius + 0.36 &&
+        Math.abs(position.z - player.z) < radius + 0.36) {
+      position.x = actor.position.x;
+      position.z = actor.position.z;
+    }
+    actor.position.x = position.x;
+    actor.position.z = position.z;
+    box.enabled = actor.visible;
+    box.minX = position.x - radius;
+    box.maxX = position.x + radius;
+    box.minZ = position.z - radius;
+    box.maxZ = position.z + radius;
+  };
+}
+
+export function createPursuit(solids: AABBCollider[], radius: number,
+  minX: number, maxX: number, minZ: number, maxZ: number) {
+  const spacing = 0.2;
+  const columns = Math.floor((maxX - minX) / spacing) + 1;
+  const rows = Math.floor((maxZ - minZ) / spacing) + 1;
+  const cells = Array.from({ length: columns * rows }, (_, index) =>
+    new THREE.Vector3(minX + (index % columns) * spacing, 0, minZ + Math.floor(index / columns) * spacing));
+  const parents = new Int32Array(cells.length);
+  const queue = new Int32Array(cells.length);
+  const goal = new THREE.Vector3();
+  const waypoint = new THREE.Vector3();
+  const lastTarget = new THREE.Vector3(Infinity, 0, 0);
+  const ray = new THREE.Ray();
+  const hit = new THREE.Vector3();
+  const bounds = new THREE.Box3();
+
+  function clear(from: THREE.Vector3, to: THREE.Vector3, padding = radius, height = 2.05) {
+    ray.origin.set(from.x, 0, from.z);
+    ray.direction.subVectors(to, ray.origin);
+    const distance = ray.direction.lengthSq();
+    ray.direction.normalize();
+    for (const box of solids) {
+      if (box.enabled === false || box.maxY < 0.14 || box.minY > height) continue;
+      bounds.min.set(box.minX - padding, -1, box.minZ - padding);
+      bounds.max.set(box.maxX + padding, 1, box.maxZ + padding);
+      if (bounds.containsPoint(ray.origin) || bounds.containsPoint(to) ||
+          (ray.intersectBox(bounds, hit) && hit.distanceToSquared(ray.origin) <= distance)) return false;
+    }
+    return true;
+  }
+
+  function detour(from: THREE.Vector3) {
+    parents.fill(-1);
+    let count = 0, best = -1, closest = Infinity;
+    for (const [index, cell] of cells.entries()) {
+      if (Math.abs(cell.x - from.x) > spacing || Math.abs(cell.z - from.z) > spacing || !clear(from, cell)) continue;
+      parents[index] = index;
+      queue[count++] = index;
+    }
+    for (let head = 0; head < count; head++) {
+      const index = queue[head], cell = cells[index];
+      const distance = cell.distanceToSquared(goal);
+      if (distance < closest) {
+        closest = distance;
+        best = index;
+        if (distance < spacing ** 2) break;
+      }
+      for (const next of [index - 1, index + 1, index - columns, index + columns]) {
+        if (parents[next] !== -1 || Math.abs(cells[next].x - cell.x) > spacing * 1.01) continue;
+        if (!clear(cell, cells[next])) continue;
+        parents[next] = index;
+        queue[count++] = next;
+      }
+    }
+    if (best < 0) return waypoint.set(from.x, 0, from.z);
+    while (parents[best] !== best && !clear(from, cells[best])) best = parents[best];
+    return waypoint.copy(cells[best]);
+  }
+
+  function advance(from: THREE.Vector3, target: THREE.Vector3, travel: number) {
+    goal.set(THREE.MathUtils.clamp(target.x, minX, maxX), 0, THREE.MathUtils.clamp(target.z, minZ, maxZ));
+    if (clear(from, goal)) {
+      waypoint.copy(goal);
+    } else if (lastTarget.distanceToSquared(goal) > 0.16 || Math.hypot(from.x - waypoint.x, from.z - waypoint.z) < 0.02 ||
+               !clear(from, waypoint)) {
+      detour(from);
+      lastTarget.copy(goal);
+    }
+    const distance = Math.hypot(waypoint.x - from.x, waypoint.z - from.z);
+    const fraction = Math.min(1, travel / Math.max(0.001, distance));
+    from.x += (waypoint.x - from.x) * fraction;
+    from.z += (waypoint.z - from.z) * fraction;
+  }
+
+  const left = new THREE.Vector3(), right = new THREE.Vector3();
+  function face(actor: THREE.Object3D, target: THREE.Vector3, width: number, height: number, sway = 0.01) {
+    const { x, z } = actor.position;
+    const facing = Math.atan2(target.x - x, target.z - z);
+    for (let sample = 0; sample <= 36; sample++) {
+      const offset = (sample % 2 ? 1 : -1) * Math.ceil(sample / 2) * PI / 36;
+      const yaw = facing + offset;
+      const side = cos(yaw) * width / 2, depth = sin(yaw) * width / 2;
+      left.set(x - side, 0, z + depth);
+      right.set(x + side, 0, z - depth);
+      if (clear(left, right, sway, height)) {
+        actor.rotation.y = yaw;
+        return;
+      }
+    }
+  }
+  return { advance, face };
+}
+
 export function buildCarvedTibetanColumn(parent: Scenery, ctx: LevelContext | null, east: number, base: number,
   south: number, height: number, radius = 0.42) {
   const column = parent.at(east, base, south);
-  if (ctx) collider(ctx, east, base + height / 2, south, radius * 2.1, height, radius * 2.1);
   const unit = radius / 0.42;
   column.scale.setScalar(unit);
   const top = height / unit;
+  if (ctx) {
+    const span = Math.max(radius * 2.55, 1.08 * unit);
+    const center = parent.localToWorld(new THREE.Vector3(east, base + height / 2, south));
+    collider(ctx, center.x, center.y, center.z, span, height, span, 'carved_column');
+  }
   column.slab(0, 0.086, 0, 1.075, 0.18, 1.075, ochre, 'rock', 0.041);
   column.slab(0, 0.237, 0, 0.966, 0.155, 0.966, stone, 'rock', 0.034);
   column.turned(0, 0.297, 0, [[0.47, 0], [0.46, 0.082], [0.404, 0.13], [0.456, 0.21]], '#997350', 'rock', 8);
@@ -76,7 +205,9 @@ export function buildTibetanLowDoor(parent: Scenery, ctx: LevelContext, globals:
   for (const sign of [-1, 1]) {
     const offset = sign * (sideWidth / 2 + 0.66);
     collider(ctx, east + (alongX ? offset : 0), base + height / 2, south + (alongX ? 0 : offset),
-      alongX ? sideWidth : 0.52, height, alongX ? 0.52 : sideWidth);
+      alongX ? sideWidth : 0.91, height, alongX ? 0.91 : sideWidth);
+    const jamb = frame.localToWorld(new THREE.Vector3(sign * 0.84, height / 2, 0.07));
+    collider(ctx, jamb.x, jamb.y, jamb.z, alongX ? 0.36 : 0.95, height, alongX ? 0.95 : 0.36);
     for (const face of [-1, 1]) {
       const yaw = face < 0 ? PI : 0;
       if (alongX) {
@@ -85,8 +216,8 @@ export function buildTibetanLowDoor(parent: Scenery, ctx: LevelContext, globals:
       } else plasterWall(frame, offset, face * 0.25, yaw, sideWidth, height, '#C4A47D');
     }
   }
-  const header: AABBCollider = collider(ctx, east, base + (1.15 + height) / 2, south,
-    alongX ? 1.42 : 0.52, height - 1.15, alongX ? 0.52 : 1.42);
+  const header: AABBCollider = collider(ctx, east + (alongX ? 0 : 0.08), base + (1.15 + height) / 2, south + (alongX ? 0.08 : 0),
+    alongX ? 2.3 : 1.29, height - 1.15, alongX ? 1.29 : 2.3);
   header.isLowDoorHeader = true;
   frame.slab(0, (height + 1.15) / 2, 0, 1.44, height - 1.15, 0.45, ochre, 'rock', 0.035);
   if (alongX) {
@@ -220,7 +351,7 @@ function mantle(parent: Scenery, height: number, width: number, tint: string, le
   }), tint, 'cloth');
 }
 
-export function buildKneelingMummy(parent: Scenery, east: number, south: number, yaw: number, seed: number) {
+export function buildKneelingMummy(parent: Scenery, ctx: LevelContext, east: number, south: number, yaw: number, seed: number) {
   const body = parent.at(east, 0, south, yaw);
   const hide = '#967254', bone = '#BEA483', rags = ['#80523B', '#654436', '#865D45'][seed % 3];
   const slump = 0.055 * sin(seed * 1.8);
@@ -259,7 +390,7 @@ export function buildKneelingMummy(parent: Scenery, east: number, south: number,
     return [(across - 0.61) * (0.73 - up * 0.24), 0.18 + 0.56 * up + 0.038 * fold + across * 0.049,
       -0.18 + 0.59 * up * up + (across - 0.55) ** 2 * 0.39 + fold * 0.027];
   }), rags, 'cloth');
-  return body;
+  return { body, box: fitCollider(ctx, body, 'kneeling_mummy') };
 }
 
 export function buildStandingRolangs(globals: GlobalShaderUniforms): {
@@ -367,9 +498,8 @@ export function buildOperaTroupeMummy(globals: GlobalShaderUniforms, mask: 'skul
   return { group, headPivot };
 }
 
-export function buildManiCairn(parent: Scenery, ctx: LevelContext, east: number, south: number) {
-  const cairn = parent.at(east, 0, south);
-  collider(ctx, east, 0.75, south, 1.7, 1.5, 1.7);
+export function buildManiCairn(parent: Scenery, ctx: LevelContext, east: number, south: number, base = 0) {
+  const cairn = parent.at(east, base, south);
   for (let layer = 0; layer < 7; layer++) {
     const width = 1.73 - layer * 0.194;
     const row = cairn.at(0.05 * sin(south + layer), 0.104 + layer * 0.198, 0, layer * 1.76);
@@ -393,6 +523,7 @@ export function buildManiCairn(parent: Scenery, ctx: LevelContext, east: number,
     cairn.cord([[sign * 0.154, 1.48, 0], [sign * 0.314, 1.52, 0], [sign * 0.414, 1.635, -0.055]], 0.056, '#6D5540');
     cairn.rod([sign * 0.414, 1.635, -0.055], [sign * 0.48, 1.78, -0.14], 0.057, walnut, 'wood', 0.005);
   }
+  fitCollider(ctx, cairn, 'mani_cairn');
   return cairn;
 }
 
@@ -422,10 +553,11 @@ export function buildWorldButterLamp(parent: THREE.Object3D, globals: GlobalShad
   return lamp;
 }
 
-export function pedestalLamp(parent: Scenery, globals: GlobalShaderUniforms, east: number, base: number, south: number) {
+export function pedestalLamp(parent: Scenery, ctx: LevelContext, globals: GlobalShaderUniforms, east: number, base: number, south: number) {
   const plinth = parent.at(east, base, south);
   plinth.slab(0, 0.098, 0, 0.7, 0.207, 0.7, stone, 'rock', 0.046);
   plinth.turned(0, 0.195, 0, [[0.377, 0], [0.22, 0.112], [0.184, 0.49], [0.32, 0.54]], ochre, 'rock', 8);
   plinth.slab(0, 0.781, 0, 0.71, 0.112, 0.71, '#B09C80', 'rock', 0.028);
   buildWorldButterLamp(plinth, globals, 0, 0.84, 0, 1.19);
+  collider(ctx, east, base + 0.66, south, 0.76, 1.32, 0.76, 'pedestal_lamp');
 }

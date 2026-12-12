@@ -497,6 +497,7 @@ class ChituWumingGame {
       physiology: this.physiology,
       damaruWave: this.damaruWave,
       addCollider: (c) => this.controller.addCollider(c),
+      addElevationZone: (zone) => this.controller.addElevationZone(zone),
       addInteractable: (it) => this.interactables.push(it),
       removeInteractable: (id) => {
         this.interactables = this.interactables.filter((x) => x.id !== id);
