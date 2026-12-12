@@ -1,38 +1,217 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ActModule, AABBCollider, LevelContext } from '../data/types';
-import { GlobalShaderUniforms, createCelMaterial, setShrineLights } from '../shaders/celMaterial';
+import { GlobalShaderUniforms, createCelMaterial, lightRig, setShrineLights } from '../shaders/celMaterial';
 import {
   createGoldArrayMaterial,
   createLuWaterMaterial,
   createMantraRevealMaterial,
   createTalismanMaterial,
-  createTyndallBeamMaterial,
 } from '../shaders/talismanShaders';
 import { getMantraWheelTexture } from '../textures/proceduralArt';
 import { loadArtTexture } from '../textures/assetLibrary';
 import { PALETTE } from '../data/palette';
 import {
-  addSolidBox,
-  buildCofferedCeiling,
-  buildKneelingMummy,
-  buildPrayerFlagString,
-  buildRedBellCord,
-  buildStandingRolangs,
-  buildTibetanLowDoor,
-  buildTsaTsaCluster,
-  buildWorldButterLamp,
+  bell, buildKneelingMummy, buildPrayerFlagString, buildRedBellCord, buildStandingRolangs, buildTibetanLowDoor,
+  buildTsaTsaCluster, buildWorldButterLamp, pedestalLamp,
 } from './levelUtils';
 import {
-  buildDetailedDryWell,
-  buildFloatingDustMotes,
-  buildGiantSculptedPhurba,
-  buildLashedTimberBridge,
-  buildOrganicCaveArch,
-  buildPedestalButterLamp,
-  buildRecessedTibetanPortal,
-  buildRubbleCluster,
-  buildTibetanOfferingChest,
+  Point, Scenery, bowl, bridge, buildDetailedDryWell, caveShell, cobweb, collider, fieldNote, gold, ivory, ochre,
+  offeringChest, paving, phurba, portal, randomAt, red, releaseLevel, rockFace, rubble, scroll, shaft,
+  stone, surface, tau, timber, vessel, walnut,
 } from './sceneArchitecture';
+
+function sealedChamber(cave: Scenery, ctx: LevelContext, globals: GlobalShaderUniforms) {
+  const chamber = cave.at(7.34, 0, 3.03, -Math.PI / 2);
+  caveShell(chamber, 3.12, -3.68, 6.74, 4.24, 7);
+  rockFace(chamber, 0, -2.81, 9.5, 4.84, 0, 3);
+  chamber.rock(-2.91, 0.64, -2.56, 0.58, 1.9, 0.62, 74, ochre, 1);
+  chamber.rock(2.77, 0.89, -2.48, 0.67, 2.11, 0.71, 77, stone, 1);
+  cobweb(chamber, [2.71, 3.66, -2.69], -1.21, 1.69, 0.28);
+  collider(ctx, 10.2, 1.9, 3, 0.5, 3.8, 7.6);
+  collider(ctx, 7.4, 1.9, -0.6, 5.8, 3.8, 0.5);
+  collider(ctx, 7.4, 1.9, 6.6, 5.8, 3.8, 0.5);
+  collider(ctx, 8.9, 0.48, 3, 1.4, 0.96, 2.6);
+  const table = cave.at(8.9, 0, 3, -Math.PI / 2);
+  for (const sign of [-1, 1]) {
+    table.slab(sign * 0.914, 0.385, 0, 0.51, 0.79, 1.24, '#816B54', 'rock', 0.081);
+    table.slab(sign * 0.914, 0.086, 0, 0.61, 0.172, 1.36, ochre, 'rock', 0.048);
+  }
+  table.slab(0, 0.835, 0, 2.62, 0.25, 1.41, stone, 'rock', 0.052);
+  table.slab(0, 1.73, -0.683, 1.72, 1.61, 0.16, walnut, 'wood', 0.035);
+  for (let plank = -3; plank <= 3; plank++) table.slab(plank * 0.226, 1.746, -0.594, 0.22, 1.48, 0.071, timber);
+  table.ring(0, 1.72, -0.528, 0.655, 0.032, '#A0794A', 'metal', 32);
+  for (let index = 0; index < 8; index++) {
+    const angle = index * tau / 8;
+    table.orb(0.67 * Math.cos(angle), 1.72 + 0.67 * Math.sin(angle), -0.495, 0.041, 0.044, 0.042, '#433D39', 'metal');
+  }
+  table.cord([[-0.86, 1.82, -0.51], [0, 1.69, -0.502], [0.84, 1.73, -0.51]], 0.021, red);
+  table.cord([[0.11, 2.52, -0.55], [0, 1.69, -0.486], [-0.06, 0.984, -0.53]], 0.019, red);
+  for (let index = 0; index < 45; index++) {
+    const angle = index * tau / 45;
+    const side = -0.94 + Math.cos(angle) * 0.18, along = 0.46 + Math.sin(angle) * 0.39;
+    table.orb(side, 0.994 - Math.max(0, along - 0.68) * 1.76, Math.min(0.734, along), 0.033, 0.033, 0.033, '#624330', 'wood', 6);
+  }
+  const book = table.at(-0.027, 0.975, 0.351, 0.14);
+  for (const sign of [-1, 1]) {
+    book.slab(0.189 * sign, 0.009, 0, 0.38, 0.041, 0.53, walnut);
+    book.part(surface(12, 5, (across, along) => [across * 0.38 * sign, 0.043 + Math.sin(across * Math.PI) * 0.061, (along - 0.5) * 0.47]), ivory, 'cloth');
+    for (let line = 0; line < 9; line++) {
+      const depth = line * 0.041 - 0.17;
+      book.cord([[sign * 0.069, 0.079, depth], [sign * 0.19, 0.109, depth], [sign * 0.32, 0.078, depth]],
+        0.006, line % 4 === 0 ? red : walnut, 'plain', 6);
+    }
+  }
+  scroll(table, 0.82, 0.975, 0.43, 0.12);
+  const door = cave.at(6.75, 0, 0.09);
+  portal(door, globals, 0, 0, 0, 1.87, 2.61);
+  for (const sign of [-1, 1]) {
+    for (const offset of [0, 0.68]) {
+      door.cord([[-1.14, 1.38 + sign * 0.74, 0.58], [0, 1.24 + offset * 0.41, 0.35], [1.14, 1.38 - sign * (0.74 - offset), 0.58]], 0.031, red);
+    }
+    bell(door, sign * 1.06, 1.27, 0.58);
+  }
+  const strip = createTalismanMaterial(globals, loadArtTexture('tal_strip'));
+  strip.uniforms.uFlutter.value = 0.84;
+  const papers = [];
+  for (let index = 0; index < 16; index++) {
+    const paper = new THREE.PlaneGeometry(0.27, 0.654, 2, 5);
+    paper.rotateZ(0.65 * (randomAt(index * 3) - 0.5));
+    paper.translate((randomAt(index + 13) - 0.5) * 1.67, 0.48 + randomAt(index) * 1.95, 0.053 + index * 0.005);
+    papers.push(paper);
+  }
+  door.add(new THREE.Mesh(mergeGeometries(papers), strip));
+  for (const south of [0.89, 5.27]) {
+    const pillar = cave.at(4.93, 0, south);
+    for (let row = 0; row < 6; row++) {
+      pillar.slab(0, 0.368 + row * 0.727, 0, 0.89 + randomAt(row) * 0.11, 0.757, 0.9,
+        row % 2 ? ochre : stone, 'rock', 0.122).rotation.y = 0.11 * Math.sin(row);
+    }
+    for (const sign of [-1, 1]) {
+      const knots: Point[] = [];
+      for (let index = 0; index < 58; index++) {
+        const angle = index * tau / 18;
+        const radius = 0.52 / Math.max(Math.abs(Math.cos(angle)), Math.abs(Math.sin(angle)));
+        knots.push([Math.cos(angle) * radius, 0.65 + index * 0.037 * sign + (sign < 0 ? 2.19 : 0), Math.sin(angle) * radius]);
+      }
+      pillar.cord(knots, 0.022, red, 'cloth', 72);
+      bell(pillar, -0.53, 1.76 + sign * 0.42, sign * 0.34);
+    }
+    rubble(pillar, 0, 0, 0, 7, south);
+  }
+  buildRedBellCord(cave, [4.8, 3.17, 0.41], [9.8, 3.03, 5.8], 6);
+  buildRedBellCord(cave, [4.8, 3.04, 5.6], [9.8, 3.11, 0.4], 5);
+  buildPrayerFlagString(cave, globals, [4.91, 3.41, 5.2], [9.8, 3.24, 1.1], 11, 0.38);
+  chamber.bake(globals);
+}
+
+function dryCavern(cave: Scenery, ctx: LevelContext, globals: GlobalShaderUniforms) {
+  const entry = cave.at(0, 0, 0);
+  paving(entry, 0, -4, 24, 27.6, '#A89176', {
+    opening: { center: -5.8, radius: 1.08 },
+    contacts: [[0, -9.8, 2.24, 2.24], [-2.5, 3.2, 1.35, 1.39], [8.9, 3, 1.36, 2.41],
+      [4.93, 0.89, 0.95, 0.96], [4.93, 5.27, 0.95, 0.96], [1.78, -1.58, 0.65, 0.65]],
+  });
+  caveShell(entry, 9.4, -3.28, 9.24, 4.93, 1, true);
+  rockFace(entry, 0, 8.1, 13, 5.83, Math.PI);
+  collider(ctx, 0, 1.9, 8.2, 10, 3.8, 0.5);
+  collider(ctx, -4.8, 1.9, 2.8, 0.5, 3.8, 11.2);
+  for (const south of [-1.1, 6.8]) collider(ctx, 4.6, 1.9, south, 0.5, 3.8, 3.2);
+  for (let index = 0; index < 6; index++) {
+    const south = 6.9 - 1.68 * index;
+    entry.rock(-4.43, 0.5, south, 0.83, 1.28, 1.21, index, '#7D654F', 1);
+    rubble(entry, -3.66, 0, south, 9, index);
+  }
+  collider(ctx, -2.5, 0.45, 3.2, 1.2, 0.9, 1.4);
+  entry.rock(-2.92, 0.36, 3.2, 1.04, 0.64, 0.94, 3);
+  entry.slab(-2.5, 0.783, 3.2, 1.32, 0.234, 1.46, stone, 'rock', 0.067);
+  bowl(entry, -2.74, 0.9, 3.69, 0.79);
+  for (const sign of [-1, 1]) {
+    for (let layer = 0; layer < 3; layer++) {
+      const ledge = entry.rock(sign * (3.71 + 0.14 * layer), 0.22 + 1.38 * layer, -2.12,
+        1.24, 0.91, 0.71, sign * (layer + 4), '#80684F', 1);
+      ledge.rotation.z = sign * (0.27 + layer * 0.12);
+    }
+    rubble(entry, sign * 3.16, 0, -1.46, 9, 5 + sign);
+  }
+  pedestalLamp(entry, globals, 1.78, 0, -1.58);
+  buildRedBellCord(entry, [-3.86, 3.76, -1.34], [3.92, 3.37, -1.41], 9);
+  buildPrayerFlagString(entry, globals, [-4.16, 4.08, -1.18], [3.96, 3.46, -1.92], 16, 0.19);
+  cobweb(entry, [0.72, 1.17, -2.19], -0.62, 0.68);
+  cobweb(entry, [-0.69, 1.17, -2.25], 0.51, 0.47);
+  cobweb(entry, [-4.14, 3.13, -1.97], 2.41, 2.07, -0.27);
+  entry.bake(globals);
+  const cavern = cave.at(0, 0, 0);
+  caveShell(cavern, -2.12, -17.79, 10.12, 5.81, 2);
+  for (const sign of [-1, 1]) {
+    collider(ctx, sign * 5.2, 1.9, -9.9, 0.5, 3.8, 14.4);
+    collider(ctx, sign * 3.4, 1.9, -17, 3.8, 3.8, 0.5);
+    rockFace(cavern, sign * 3.96, -16.95, 4.98, 6.51, 0, sign * 4);
+    cobweb(cavern, [sign * 4.91, 3.52, -6.12], -sign * 1.87, 2.11, sign * 0.59);
+    rubble(cavern, sign * 4.34, 0, -6.28, 12, 5 + sign);
+  }
+  cavern.rock(0, 5.61, -17, 2.98, 1.84, 1.02, 14, ochre, 1);
+  buildDetailedDryWell(cavern, ctx);
+  buildTsaTsaCluster(cavern, globals);
+  offeringChest(cavern, 4.05, -14.7, -Math.PI / 2);
+  shaft(cavern, globals, [0.78, 5.79, -10.68], [-0.39, -0.08, -9.73], 0.33, 1.95, '#EEE8CD');
+  for (let index = 0; index < 5; index++) {
+    const angle = [0.27, 1.023, 2.169, 4.12, 5.55][index];
+    buildKneelingMummy(cavern, Math.cos(angle) * 2.89, -9.8 + Math.sin(angle) * 2.89, -Math.PI / 2 - angle, index);
+  }
+  cavern.bake(globals);
+  return buildKneelingMummy(cave, -2.6, -10.5, 1.31, 5).bake(globals);
+}
+
+function riverGrotto(cave: Scenery, ctx: LevelContext, globals: GlobalShaderUniforms) {
+  const river = cave.at(0, 0, 0);
+  for (const sign of [-1, 1]) {
+    collider(ctx, sign * 8.5, 2.2, -28, 0.6, 4.4, 22);
+    rockFace(river, sign * 5.46, -17.23, 8, 8.4, Math.PI, sign + 3);
+    for (const south of [-20.5, -32.2]) {
+      const east = sign * (south < -25 ? 5.2 : 4.8);
+      river.rock(east + sign * 0.74, -0.19, south, 1.89, 0.81, 1.58, south, '#63584F', 1);
+      river.rock(east + sign * 1.09, 2.81, south - 1.69, 1.41, 4.82, 1.81, south + 2, '#716454', 1);
+      river.rock(east + sign * 0.13, 5.45, south - 1.92, 2.21, 1.79, 2.24, south + sign, '#7D6E5B', 1);
+      pedestalLamp(river, globals, east, 0.37, south);
+      const seal = river.at(east + sign * 0.37, 2.74, south + 0.081, -sign * 0.25);
+      for (const radius of [0.275, 0.407]) seal.ring(0, 0, 0, radius, 0.014, gold, 'gilt', 24);
+      for (let index = 0; index < 8; index++) {
+        seal.rod([0, 0, 0], [Math.cos(index * tau / 8) * 0.46, Math.sin(index * tau / 8) * 0.46, 0], 0.011, gold, 'gilt');
+      }
+    }
+  }
+  collider(ctx, 0, 2.2, -39, 17.6, 4.4, 0.6);
+  caveShell(river, -16.76, -40.13, 16.62, 7.13, 3, false, true);
+  rockFace(river, 0, -39.14, 21, 8.4);
+  bridge(river, -17.57, -26.21, 0.168, 2.67, 0.061, 0);
+  bridge(river, -31.48, -36.91, 0.168, 2.67, 0.05, 6);
+  const altar = river.at(0, 0, -28.8);
+  altar.turned(0, 0, 0, [[3.34, -0.16], [3.07, 0.18], [2.64, 0.18], [2.43, 0.29], [2.3, 0.396], [0, 0.396]], stone, 'paving', 24);
+  for (let index = 0; index < 22; index++) {
+    const ring = altar.at(0, 0, 0, index * tau / 22);
+    ring.slab(0, 0.101, 2.867, 0.808, 0.241, 0.57, index % 2 ? '#827260' : ochre, 'rock', 0.055);
+  }
+  for (const radius of [1.06, 1.28, 1.96, 2.18]) altar.ring(0, 0.402, 0, radius, 0.02, '#987450', 'metal', 48).rotation.x = Math.PI / 2;
+  for (const [east, south, size] of [[-1.53, 1.26, 2.13], [-2.08, -1.03, 2.77], [0.87, -1.93, 3.47], [2.09, -0.84, 2.69], [1.48, 1.23, 1.92]]) {
+    const idol = phurba(altar, east, 0.35, south, size);
+    idol.rotation.z = size > 3 ? 0.24 : -0.16 * east;
+    idol.rotation.x = south * 0.094;
+  }
+  altar.cord([[-2.11, 1.57, 1.26], [-2.36, 1.14, 0], [-2.13, 1.71, -1.17], [-0.97, 1.41, -1.72], [0.44, 2.07, -1.93]], 0.023, '#A58D6F');
+  altar.cord([[0.44, 2.07, -1.93], [1.5, 1.47, -1.39], [2.38, 1.65, -0.57], [2.49, 1.06, 0.52], [2.01, 1.31, 1.23]], 0.02, red);
+  buildWorldButterLamp(altar, globals, -0.56, 0.41, 0.36, 1.17);
+  bowl(altar, 0.94, 0.41, 0.65);
+  vessel(altar, 1.24, 0.41, 0.47, 0.49);
+  for (const south of [-21.88, -33.77]) {
+    for (const sign of [-1, 1]) buildPrayerFlagString(river, globals, [sign * 6.47, 4.71, south], [0, 5.61, south + 1.45], 12, 0.54);
+    river.cord([[0, 5.61, south + 1.45], [0.041, 6.5, south + 1.45], [0.13, 8.29, south + 1.43]], 0.023, walnut);
+  }
+  for (let step = 0; step < 4; step++) {
+    river.slab(0, step * 0.054, -36.84 - step * 0.42, 3.94, 0.29 + step * 0.098, 0.51, stone, 'rock', 0.043);
+  }
+  return river.bake(globals);
+}
 
 /**
  * 第一幕：《坠入枯井》—— 底层干尸洞 + 镇魔密室（符咒扩展）+ 1.15m 矮门死斗 + 镇水暗河鲁神之眼
@@ -46,7 +225,7 @@ import {
  * - 穿越【镇水暗河】：观察水面发光松石【鲁神眼纹】闭眼过桥、睁眼静止屏息（或按 K 钉入【降魔咒轮 TAL-03】永久锁死鲁眼！）→ 拾取第2枚金刚橛与录音笔 02 → 登石梯入第二幕红庙！
  */
 export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule {
-  let root = new THREE.Group();
+  let root = new Scenery();
   let ctx!: LevelContext;
 
   // Dynamic elements
@@ -59,11 +238,12 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
   let doorMantraTraced = false;
   let doorMantraMat!: THREE.ShaderMaterial;
   let phurbaPinnedInDoor = false;
-  let phurbaDoorMesh!: THREE.Mesh;
+  let phurbaDoorMesh!: Scenery;
   let goldArrayMat!: THREE.ShaderMaterial;
   let goldArrayTimer = 0;
   let riverGateOpen = false;
-  let riverGateMesh!: THREE.Mesh;
+  let grotto!: Scenery;
+  let riverGateMesh!: THREE.Group;
   let riverGateCol: AABBCollider | undefined;
 
   // Dark River Lu Spirit Eye cycle
@@ -85,7 +265,7 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
 
     build(context: LevelContext) {
       ctx = context;
-      root = new THREE.Group();
+      root = new Scenery();
       ctx.scene.add(root);
 
       rolangsState = 'dormant';
@@ -104,78 +284,32 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
       enteredRiver = false;
 
       // Dramatic Subterranean Cavern Chiaroscuro (Matches 02_底层_干尸洞 & 04_镇水暗河!)
-      globals.uKeyLightDir.value.set(0.25, 0.92, 0.25).normalize();
-      globals.uKeyLightColor.value.set('#E8CEA2');
-      globals.uKeyLightIntensity.value = 0.30;
-      globals.uAmbientColor.value.set('#1C191F');
+      lightRig(root, globals, [0, 2, -9.8], 0);
+      globals.uKeyLightDir.value.set(0.46, 0.85, -0.39).normalize();
+      globals.uKeyLightColor.value.set('#D3CEC6');
+      globals.uKeyLightIntensity.value = 0.185;
+      globals.uAmbientColor.value.set('#191820');
       globals.uShadowTint.value.set(PALETTE.smokedCharcoal);
       globals.uFogColor.value.set('#141216');
       globals.uFogDensity.value = 0.036;
       globals.uDaylightMode.value = 0.0;
-      globals.uCeilingShadowY.value = 3.5;
-      globals.uCeilingShadowStrength.value = 0.82;
+      globals.uCeilingShadowY.value = 5.32;
+      globals.uCeilingShadowStrength.value = 0.7;
       setShrineLights(globals, [
         { pos: [-2.2, 1.5, 3.2], color: '#FFCB66', intensity: 1.9, radius: 7.5 },    // Entry Butter Lamp Ledge
         { pos: [8.6, 1.6, 3.2], color: '#FFC65C', intensity: 2.0, radius: 8.0 },     // Demon-Subduing Chamber Altar
-        { pos: [0, 2.4, -9.8], color: '#F0DFBA', intensity: 1.85, radius: 8.5 },     // Dry Well Skylight Shaft
-        { pos: [0, 1.8, -28.8], color: '#58D6CA', intensity: 2.3, radius: 11.5 },    // Dark River Lu Mandala Glow
+        { pos: [0, 3.43, -9.8], color: '#FFF1D7', intensity: 2.63, radius: 9.1 },
+        { pos: [1.78, 1.5, -1.24], color: '#FFD58B', intensity: 1.72, radius: 5.8 },
       ]);
       ctx.scene.background = new THREE.Color('#131115');
 
       ctx.setEnvironmentAudio('DryCave');
       ctx.setPlayerPosition(0, 0, 5.2, 0);
-
-      // Aged Flagstone Cavern Floor + Organic Vaulted Rock Arches Overhead!
-      const floor = new THREE.Mesh(
-        new THREE.PlaneGeometry(26, 54),
-        createCelMaterial(globals, {
-          map: loadArtTexture('floor_flagstone'),
-          color: '#B69D80',
-          uvScale: [8, 16],
-          groundAO: 0.0,
-        })
-      );
-      floor.rotation.x = -Math.PI / 2;
-      floor.position.set(1, 0, -15);
-      root.add(floor);
-
-      const ceiling = new THREE.Mesh(
-        new THREE.PlaneGeometry(26, 54),
-        createCelMaterial(globals, {
-          map: loadArtTexture('zada_cliff'),
-          color: '#4A3A2E',
-          uvScale: [8, 14],
-          doubleSided: true,
-        })
-      );
-      ceiling.rotation.x = Math.PI / 2;
-      ceiling.position.set(1, 3.8, -15);
-      root.add(ceiling);
-      buildCofferedCeiling(root, globals, 0, 3.78, 2.5, 9.6, 10, 5);
-
-      // Sculpted Organic Displaced Cave Rock Arches framing Entry, Dry Well & Dark River Grotto!
-      buildOrganicCaveArch(root, globals, 0, 0, 4.2, 9.2, 3.7, 1, '#9E8368');
-      buildOrganicCaveArch(root, globals, 0, 0, -5.8, 10.2, 3.8, 2, '#967B62');
-      buildOrganicCaveArch(root, globals, 0, 0, -13.5, 10.2, 3.8, 3, '#8F765E');
-      buildOrganicCaveArch(root, globals, 0, 0, -21.5, 15.8, 4.5, 4, '#596A7A');
-      buildOrganicCaveArch(root, globals, 0, 0, -28.8, 16.5, 4.7, 5, '#526578');
-      buildOrganicCaveArch(root, globals, 0, 0, -35.5, 15.0, 4.4, 6, '#596A7A');
-
-      // Cavern Dust Motes & Ground Rubble
-      buildFloatingDustMotes(root, new THREE.Vector3(0, 0.5, -9.8), [8, 3.2, 12], 120, 0xe8d5b0);
-      buildRubbleCluster(root, globals, -3.8, 0, 5.2, 6, 1);
-      buildRubbleCluster(root, globals, 3.4, 0, -4.2, 5, 2);
-      buildTibetanOfferingChest(root, globals, 3.8, 0, -14.2, -Math.PI / 2);
-
-      // === ZONE 1A: ENTRY FOYER (z: 8 to -2.5) ===
-      addSolidBox(root, ctx, globals, 0, 1.9, 8.2, 10, 3.8, 0.5, PALETTE.realgarEarth); // South wall
-      addSolidBox(root, ctx, globals, -4.8, 1.9, 2.8, 0.5, 3.8, 11.2, PALETTE.realgarEarth); // West wall
-      // East wall has opening into Demon-Subduing Chamber (x: 4.5..10.5, z: 0..6)
-      addSolidBox(root, ctx, globals, 4.6, 1.9, -1.1, 0.5, 3.8, 3.2, PALETTE.realgarEarth);
-      addSolidBox(root, ctx, globals, 4.6, 1.9, 6.8, 0.5, 3.8, 3.2, PALETTE.realgarEarth);
+      const sleeper = dryCavern(root, ctx, globals);
+      sealedChamber(root, ctx, globals);
+      grotto = riverGrotto(root, ctx, globals);
 
       // Pickup Brass Butter Lamp on entry stone ledge
-      const ledge = addSolidBox(root, ctx, globals, -2.5, 0.45, 3.2, 1.2, 0.9, 1.4, '#6A513B').mesh;
       const lampProp = buildWorldButterLamp(root, globals, -2.5, 0.9, 3.2);
       if (ctx.inventory.hasLamp) lampProp.visible = false;
       ctx.addInteractable({
@@ -194,31 +328,17 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
         },
       });
 
-      // === ZONE 1B: 底层镇魔密室 (Demon-Subduing Talisman Chamber — Expansion 04_环境概念) ===
-      addSolidBox(root, ctx, globals, 10.2, 1.9, 3.0, 0.5, 3.8, 7.6, '#6E523A'); // East back wall
-      addSolidBox(root, ctx, globals, 7.4, 1.9, -0.6, 5.8, 3.8, 0.5, '#6E523A'); // North wall
-      addSolidBox(root, ctx, globals, 7.4, 1.9, 6.6, 5.8, 3.8, 0.5, '#6E523A'); // South wall
-
-      // Red cords with small brass bells criss-crossing ceiling (04_环境概念)
-      buildRedBellCord(root, globals, new THREE.Vector3(4.8, 3.1, 0.2), new THREE.Vector3(9.8, 2.8, 5.8), 5);
-      buildRedBellCord(root, globals, new THREE.Vector3(4.8, 2.9, 5.6), new THREE.Vector3(9.8, 3.0, 0.4), 5);
-      buildPrayerFlagString(root, globals, new THREE.Vector3(5.0, 2.7, 3.0), new THREE.Vector3(9.8, 2.7, 3.0), 7, 0.35);
-
       // Wall-plastered REAL Concept Art Dharani strips reacting dynamically to <20% Avidya corruption shader!
       const stripTex = loadArtTexture('tal_strip');
-      for (let i = 0; i < 8; i++) {
-        const sMesh = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.42, 0.78),
-          createTalismanMaterial(globals, stripTex)
-        );
-        sMesh.position.set(9.88, 1.2 + (i % 3) * 0.65, 0.4 + i * 0.72);
-        sMesh.rotation.y = -Math.PI / 2;
-        sMesh.rotation.z = ((i % 3) - 1) * 0.14;
-        root.add(sMesh);
-      }
+      const strips = Array.from({ length: 8 }, (_, index) =>
+        new THREE.PlaneGeometry(0.42, 0.78, 2, 5).rotateZ(((index % 3) - 1) * 0.14)
+          .translate(0.4 + index * 0.72, 1.2 + (index % 3) * 0.65, 0));
+      const wallPapers = new THREE.Mesh(mergeGeometries(strips), createTalismanMaterial(globals, stripTex));
+      wallPapers.rotation.y = -Math.PI / 2;
+      wallPapers.position.x = 9.88;
+      root.add(wallPapers);
 
       // Demon-Subduing Chamber Stone Altar with REAL Concept Art Khorlo Wheel, Dharani Strips & Sungwa Amulet!
-      addSolidBox(root, ctx, globals, 8.9, 0.48, 3.0, 1.4, 0.96, 2.6, '#8F7154');
       buildWorldButterLamp(root, globals, 8.8, 0.96, 3.8);
 
       const khorloDisplay = new THREE.Mesh(
@@ -296,19 +416,14 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
       // TAL-02 Dharani Warding Strip mesh attached to Low Door lintel (hidden until slapped on)
       wardStripMat = createTalismanMaterial(globals, stripTex);
       wardStripMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.88), wardStripMat);
-      wardStripMesh.position.set(0, 0.85, -2.33);
+      wardStripMesh.position.set(0, 0.85, -2.013);
       wardStripMesh.visible = false;
       root.add(wardStripMesh);
 
       // Pinned Phurba mesh on Low Door mortise + TAL-06 5-meter Black-Thangka Gold Array ring!
-      phurbaDoorMesh = new THREE.Mesh(
-        new THREE.ConeGeometry(0.08, 0.55, 3),
-        createCelMaterial(globals, { color: PALETTE.oxidizedTurquoise, emissiveColor: PALETTE.butterGold, emissiveIntensity: 0.7, preserveColorInThangka: 1.0 })
-      );
+      phurbaDoorMesh = phurba(root, 0, 1.25, -2.15, 0.55).bake(globals);
       phurbaDoorMesh.rotation.x = Math.PI / 2;
-      phurbaDoorMesh.position.set(0, 1.25, -2.15);
       phurbaDoorMesh.visible = false;
-      root.add(phurbaDoorMesh);
 
       goldArrayMat = createGoldArrayMaterial(globals);
       const goldArrayRing = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), goldArrayMat);
@@ -321,6 +436,7 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
       ctx.addInteractable({
         id: 'act1_door_mortise',
         mesh: lowDoor.socketMesh,
+        getWorldPos: () => new THREE.Vector3(0, 1.29, -2.28),
         label: '矮门阵眼',
         range: 3.1,
         enabled: true,
@@ -398,51 +514,8 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
         return false;
       });
 
-      // === ZONE 1C: DRY WELL & KNEELING MUMMIES CHAMBER (Nano Banana Carved Tsa-Tsa Cave Walls!) ===
-      addSolidBox(root, ctx, globals, -5.2, 1.9, -9.9, 0.5, 3.8, 14.4, '#E8D2B5', { texKey: 'cave_tsatsa', uvScale: [4, 1] }); // West Tsa-Tsa Wall
-      addSolidBox(root, ctx, globals, 5.2, 1.9, -9.9, 0.5, 3.8, 14.4, '#E8D2B5', { texKey: 'cave_tsatsa', uvScale: [4, 1] });  // East Tsa-Tsa Wall
-
-      // 36-Stone Hand-Chiseled Masonry Dry Well (Replaces flat torus!)
-      buildDetailedDryWell(root, ctx, globals, 0, 0, -9.8);
-
-      // Skylight shaft falling onto dry well
-      const shaft = new THREE.Mesh(
-        new THREE.ConeGeometry(2.2, 4.2, 12, 1, true),
-        createTyndallBeamMaterial(globals, '#D9C9AA')
-      );
-      shaft.position.set(0, 2.0, -9.8);
-      shaft.userData.skipNormalPass = true;
-      root.add(shaft);
-
-      // 6 Kneeling Mummies surrounding well (5 static + 1 that wakes into Ro-langs!)
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2 + 0.3;
-        if (i === 2) continue; // Reserved for awakening Ro-langs!
-        const m = buildKneelingMummy(globals);
-        m.position.set(Math.cos(a) * 2.75, 0, -9.8 + Math.sin(a) * 2.75);
-        m.rotation.y = Math.atan2(-Math.cos(a), -Math.sin(a));
-        root.add(m);
-      }
-
-      // Hundreds of GPU-instanced bone-white Tsa-Tsa clay votives along West & East niches!
-      const tsaTransforms: Array<{ pos: THREE.Vector3; rotY: number; scale?: number }> = [];
-      for (let row = 0; row < 4; row++) {
-        for (let col = 0; col < 22; col++) {
-          const z = -4.2 - col * 0.52;
-          const y = 0.85 + row * 0.45;
-          tsaTransforms.push({ pos: new THREE.Vector3(-4.82, y, z), rotY: Math.PI / 2, scale: 0.9 + (col % 3) * 0.1 });
-          tsaTransforms.push({ pos: new THREE.Vector3(4.82, y, z), rotY: -Math.PI / 2, scale: 0.9 + (row % 3) * 0.1 });
-        }
-      }
-      buildTsaTsaCluster(root, globals, tsaTransforms);
-
       // Field Note Fragment 1 at well rim
-      const note1Mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.32, 0.04, 0.24),
-        createCelMaterial(globals, { color: PALETTE.boneWhite, emissiveColor: PALETTE.butterGold, emissiveIntensity: 0.4, preserveColorInThangka: 1.0 })
-      );
-      note1Mesh.position.set(0.85, 0.78, -8.75);
-      root.add(note1Mesh);
+      const note1Mesh = fieldNote(root, globals, 0.85, 0.78, -8.75);
       ctx.addInteractable({
         id: 'act1_note1',
         mesh: note1Mesh,
@@ -457,13 +530,10 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
       });
 
       // Phurba #1 embedded in wellside stone — pulling wakes the Ro-langs!
-      const phurba1Prop = new THREE.Mesh(
-        new THREE.ConeGeometry(0.09, 0.65, 3),
-        createCelMaterial(globals, { color: PALETTE.oxidizedTurquoise, emissiveColor: PALETTE.butterGold, emissiveIntensity: 0.75, specularBlob: 0.9, preserveColorInThangka: 1.0 })
-      );
-      phurba1Prop.rotation.x = Math.PI;
-      phurba1Prop.position.set(0, 1.05, -11.05);
-      root.add(phurba1Prop);
+      const phurba1Prop = root.at(0, 1.05, -11.05);
+      phurba(phurba1Prop, 0, -0.327, 0, 0.68);
+      phurba1Prop.orb(0, 0.219, 0, 0.072, 0.069, 0.072, gold, 'gilt');
+      phurba1Prop.bake(globals);
 
       ctx.addInteractable({
         id: 'act1_phurba1',
@@ -483,6 +553,7 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
 
           // Ro-langs rises rigidly!
           rolangsState = 'chasing';
+          sleeper.visible = false;
           rolangs.group.visible = true;
           ctx.sayLine('VO_LIN_ACT1_04');
           ctx.setObjective('起尸苏醒！立刻按 C 弯腰钻回 1.15m 矮门！在门外按 T 贴【驱邪咒条】或按 E 钉入【金刚橛】定格它');
@@ -495,11 +566,7 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
       rolangs.group.visible = false;
       root.add(rolangs.group);
 
-      // North Stone Gate into Dark River (Deeply Recessed Tibetan Portal!)
-      addSolidBox(root, ctx, globals, -3.4, 1.9, -17.0, 3.8, 3.8, 0.5, '#967B62');
-      addSolidBox(root, ctx, globals, 3.4, 1.9, -17.0, 3.8, 3.8, 0.5, '#967B62');
-      const rPortal = buildRecessedTibetanPortal(root, globals, 0, 0, -17.0, 2.9, 3.2, 0);
-      riverGateMesh = rPortal.doorMesh;
+      riverGateMesh = portal(root, globals, 0, 0, -17, 3, 3.2);
       riverGateCol = { id: 'river_gate', minX: -1.5, maxX: 1.5, minY: 0, maxY: 3.2, minZ: -17.3, maxZ: -16.7, enabled: true };
       ctx.addCollider(riverGateCol);
 
@@ -510,6 +577,12 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
       leverMesh.position.set(2.2, 1.25, -16.5);
       leverMesh.rotation.x = 0.4;
       root.add(leverMesh);
+      const handle = new Scenery();
+      handle.turned(0, 0.318, 0, [[0.057, 0], [0.105, 0.026], [0.083, 0.083], [0.09, 0.12], [0, 0.15]], gold);
+      handle.ring(0, 0.235, 0, 0.071, 0.013).rotation.x = Math.PI / 2;
+      leverMesh.add(handle.bake(globals));
+      root.rod([2.2, 1.25, -17.25], [2.2, 1.25, -16.5], 0.162, '#645548', 'metal', 0.134);
+      root.ring(2.2, 1.25, -16.51, 0.141, 0.023);
 
       ctx.addInteractable({
         id: 'act1_river_lever',
@@ -534,45 +607,12 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
         },
       });
 
-      // === ZONE 1D: 地底镇水暗河与鲁神石窟 (z: -17.5 to -38.5) ===
-      addSolidBox(root, ctx, globals, -8.5, 2.2, -28.0, 0.6, 4.4, 22.0, PALETTE.oxidizedIndigo);
-      addSolidBox(root, ctx, globals, 8.5, 2.2, -28.0, 0.6, 4.4, 22.0, PALETTE.oxidizedIndigo);
-      addSolidBox(root, ctx, globals, 0, 2.2, -39.0, 17.6, 4.4, 0.6, PALETTE.oxidizedIndigo);
-
       // Black-lacquer Dark River plane with Custom GLSL Lu Spirit Eye Shader!
       luWaterMat = createLuWaterMaterial(globals);
-      const riverPlane = new THREE.Mesh(new THREE.PlaneGeometry(17, 21), luWaterMat);
+      const riverPlane = new THREE.Mesh(new THREE.PlaneGeometry(20, 22.1), luWaterMat);
       riverPlane.rotation.x = -Math.PI / 2;
       riverPlane.position.set(0, 0.06, -28.2);
       root.add(riverPlane);
-
-      // Rickety Lashed-Rope Wooden Plank Bridge across Black Lu River! (04_地底_镇水暗河.png)
-      buildLashedTimberBridge(root, globals, -17.8, -26.2, 0.16, 2.25, 0);
-      buildLashedTimberBridge(root, globals, -31.8, -37.2, 0.16, 2.25, 0.24);
-
-      // Riverside Rock Pedestal Butter Lamps glowing over black water!
-      buildPedestalButterLamp(root, globals, -4.8, 0.2, -20.5);
-      buildPedestalButterLamp(root, globals, 4.8, 0.2, -20.5);
-      buildPedestalButterLamp(root, globals, -5.2, 0.2, -32.2);
-      buildPedestalButterLamp(root, globals, 5.2, 0.2, -32.2);
-
-      // Tiered Carved Stone Mandala Island ringed by 5 GIANT SCULPTED 3-Bladed Bronze Phurbas!
-      const island1 = new THREE.Mesh(
-        new THREE.CylinderGeometry(3.1, 3.5, 0.36, 12),
-        createCelMaterial(globals, { map: loadArtTexture('floor_flagstone'), color: '#9D8E7A', uvScale: [2, 2] })
-      );
-      island1.position.set(0, 0.18, -28.8);
-      const island2 = new THREE.Mesh(
-        new THREE.CylinderGeometry(2.35, 2.6, 0.22, 12),
-        createCelMaterial(globals, { map: loadArtTexture('floor_flagstone'), color: '#B4A48D', uvScale: [2, 2] })
-      );
-      island2.position.set(0, 0.44, -28.8);
-      root.add(island1, island2);
-
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2;
-        buildGiantSculptedPhurba(root, globals, Math.cos(a) * 2.15, 1.15, -28.8 + Math.sin(a) * 2.15, 1.05, false);
-      }
 
       // Khorlo Seal slot on island (REAL Concept Art Khorlo Wheel when nailed!)
       khorloAltarMesh = new THREE.Mesh(
@@ -584,18 +624,12 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
       khorloAltarMesh.visible = false;
       root.add(khorloAltarMesh);
 
-      // Prayer flags over dark river
-      buildPrayerFlagString(root, globals, new THREE.Vector3(-6, 3.2, -22), new THREE.Vector3(6, 3.2, -22), 11, 0.65);
-      buildPrayerFlagString(root, globals, new THREE.Vector3(-6, 3.1, -33), new THREE.Vector3(6, 3.1, -33), 11, 0.75);
-
       // Pickup Phurba #2 + Penicillin Vial + Tape 02 on Mandala Island!
-      const phurba2 = new THREE.Mesh(
-        new THREE.ConeGeometry(0.09, 0.65, 3),
-        createCelMaterial(globals, { color: PALETTE.butterGold, emissiveColor: PALETTE.glowTurquoise, emissiveIntensity: 0.75, specularBlob: 0.9, preserveColorInThangka: 1.0 })
-      );
-      phurba2.rotation.x = Math.PI;
-      phurba2.position.set(0.3, 0.85, -28.8);
-      root.add(phurba2);
+      const phurba2 = root.at(0.3, 0.85, -28.8);
+      phurba(phurba2, 0, -0.449, 0, 0.839);
+      phurba2.slab(-0.19, -0.384, 0.44, 0.17, 0.083, 0.28, '#594C45', 'metal', 0.018);
+      phurba2.orb(0, 0.204, 0, 0.082, 0.071, 0.082, PALETTE.glowTurquoise, 'gilt');
+      phurba2.bake(globals);
 
       ctx.addInteractable({
         id: 'act1_island_relics',
@@ -618,10 +652,11 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
       });
 
       // Exit portal door to Act 2 Red Temple (z = -37.2)
-      const exitDoor = addSolidBox(root, null, globals, 0, 2.2, -38.4, 2.6, 3.4, 0.4, PALETTE.gugeCinnabar, { preservePop: 1.0 }).mesh;
+      const exitDoor = portal(root, globals, 0, 0.47, -38.22, 2.6, 3.4);
       ctx.addInteractable({
         id: 'act1_to_act2',
         mesh: exitDoor,
+        getWorldPos: () => new THREE.Vector3(0, 2.2, -38.4),
         label: '踏上石梯，前往第二幕【中层 · 红庙壁画殿】',
         range: 3.8,
         enabled: true,
@@ -632,10 +667,30 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
 
       ctx.sayLine('VO_LIN_ACT1_01', 0.4);
       ctx.setObjective('拾取左侧石台燃着的【黄铜酥油灯】，探索东侧【镇魔密室】与前方 1.15m 藏式矮门');
+      root.bake(globals);
     },
 
     update(dt: number, elapsed: number, _stepped12: number, stepped10: number) {
       const p = ctx.getPlayerPosition();
+      grotto.visible = riverGateOpen || p.z < -16.6;
+      const riverMix = THREE.MathUtils.smoothstep(-p.z, 14.5, 18.8);
+      const onRiver = p.z < -11;
+      const accent = globals.uShrineLightPos.value[3];
+      if (onRiver !== (accent.z < -11)) {
+        if (onRiver) accent.set(0, 2.81, -28.8);
+        else accent.set(1.78, 1.5, -1.24);
+        globals.uShrineLightCol.value[3].set(onRiver ? '#BDE3DC' : '#FFD58B');
+        globals.uShrineLightInt.value[3] = onRiver ? 2.36 : 1.72;
+        globals.uShrineLightRadius.value[3] = onRiver ? 8.1 : 5.8;
+      }
+      for (const [index, sign] of [[0, -1], [1, 1]]) {
+        const pos = globals.uShrineLightPos.value[index];
+        pos.set(index === 0 ? -2.2 : 8.6, 1.56, 3.2);
+        const rear = THREE.MathUtils.smoothstep(-p.z, 24, 29);
+        pos.x += (sign * (4.8 + rear * 0.4) - pos.x) * riverMix;
+        pos.z -= (23.7 + 11.7 * rear) * riverMix;
+        globals.uShrineLightInt.value[index] = (index === 0 ? 1.9 : 2) * Math.abs(riverMix * 2 - 1);
+      }
 
       // Slide North Gate up smoothly when lever pulled
       if (riverGateOpen && riverGateMesh.position.y < 4.5) {
@@ -793,7 +848,7 @@ export function createAct1CaveAndRiver(globals: GlobalShaderUniforms): ActModule
     },
 
     dispose() {
-      ctx.scene.remove(root);
+      releaseLevel(root);
     },
   };
 }

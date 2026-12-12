@@ -1,16 +1,133 @@
 import * as THREE from 'three';
 import { ActModule, LevelContext } from '../data/types';
-import { GlobalShaderUniforms, createCelMaterial, setShrineLights } from '../shaders/celMaterial';
+import { GlobalShaderUniforms, createCelMaterial, lightRig, setShrineLights } from '../shaders/celMaterial';
 import { createUnlitThangkaEntityMaterial } from '../shaders/talismanShaders';
 import { loadArtTexture } from '../textures/assetLibrary';
 import { PALETTE } from '../data/palette';
 import {
-  addSolidBox,
-  buildCarvedTibetanColumn,
-  buildGuHuaianNPC,
-  buildPrayerFlagString,
-  buildSkyDome,
+  buildCarvedTibetanColumn, buildCofferedCeiling, buildGuHuaianNPC, buildPrayerFlagString,
+  buildSilkTempleBanner, buildSkyDome,
 } from './levelUtils';
+import {
+  Scenery, bowl, collider, driftingParticles, fortress, gold, ivory, offeringChest, paving, phurba, randomAt,
+  releaseLevel, rubble, sculpt, stone, surface, tau, tieBeam, timber, vessel, walnut,
+} from './sceneArchitecture';
+
+function mandala(court: Scenery, globals: GlobalShaderUniforms) {
+  const { sin, cos } = Math;
+  for (const [inner, outer, sectors] of [[0.01, 0.92, 4], [0.95, 2.18, 8], [2.21, 3.72, 12], [3.75, 4.64, 20], [4.67, 5.2, 30]]) {
+    for (let index = 0; index < sectors; index++) {
+      const start = (index + 0.5) * tau / sectors;
+      const seed = index + sectors * 13;
+      const height = 0.058 + 0.027 * randomAt(seed), span = tau / sectors - 0.012 / outer;
+      const tile = surface(10, 5, (across, up) => {
+        const angle = start + across * span;
+        const radius = THREE.MathUtils.lerp(inner, outer, Math.min(Math.max((up - 0.2) / 0.6, 0), 1));
+        return [radius * cos(angle), up === 0 || up === 1 ? -0.018 : height, radius * sin(angle)];
+      });
+      court.part(tile, ['#D4BA96', '#C5AA86', '#CDB290'][seed % 3], 'rock');
+    }
+  }
+  const engraved = court.at(0, 0, 0);
+  for (const radius of [0.37, 0.73, 1.05, 2.06, 2.31, 3.57, 3.89, 4.51, 4.81, 5.1]) {
+    engraved.ring(0, 0.08, 0, radius, 0.012, '#97765B', 'plain', 96).rotation.x = Math.PI / 2;
+  }
+  for (let index = 0; index < 24; index++) {
+    const petal = engraved.at(0, 0.081, 0, index * tau / 24);
+    for (const sign of [-1, 1]) {
+      petal.cord([[0, 0, 2.34], [sign * 0.25, 0, 2.57], [sign * 0.26, 0, 2.94], [sign * 0.13, 0, 3.28], [0, 0, 3.54]],
+        0.013, '#A27D5B', 'plain', 10);
+      petal.rod([0, 0, 4.47], [sign * 0.48, 0, 3.93], 0.011, '#9C7858', 'plain');
+    }
+    if (index % 2 === 0) {
+      petal.slab(0, 0, 1.55, 0.46, 0.027, 0.46, '#AF8A5D', 'rock').rotation.y = Math.PI / 4;
+      petal.ring(0, 0.028, 1.55, 0.128, 0.017, '#79573C', 'plain').rotation.x = Math.PI / 2;
+    }
+    if (index % 5 === 0) {
+      petal.cord([[0, 0.009, 5.23], [0.26, 0.008, 4.58], [0.16, 0.009, 4.11], [0.42, 0.009, 3.92],
+        [0.36, 0.009, 3.57], [0.57, 0.009, 3.18]], 0.015, '#594234', 'plain', 7);
+    }
+  }
+  engraved.bake(globals, false).userData.skipNormalPass = true;
+}
+
+function brokenColumn(parent: Scenery, east: number, base: number, south: number, height: number) {
+  const pillar = parent.at(east, base, south);
+  pillar.slab(0, 0.096, 0, 1.02, 0.19, 1.02, stone, 'rock', 0.049);
+  pillar.turned(0, 0.18, 0, [[0.5, 0], [0.484, 0.09], [0.401, 0.12], [0.368, 0.22]], ivory, 'rock', 10);
+  const shaft = new THREE.CylinderGeometry(0.319, 0.36, height, 10, 4);
+  sculpt(shaft, (side, rise, along) => [side, rise + (rise > height * 0.49 ? side * 0.58 + 0.064 * Math.sin(31 * along) : 0), along]);
+  pillar.part(shaft, '#CFBFA3', 'rock', 0, height / 2 + 0.394, 0);
+  rubble(pillar, 0.34, 0, 0.32, 8, height, 0.66);
+}
+
+function palaceWings(court: Scenery, ctx: LevelContext, globals: GlobalShaderUniforms) {
+  collider(ctx, 0, 2, 13, 24, 4, 1.2);
+  fortress(court, 0, 0, 12.42, Math.PI, 24.2, 4.41, 2, true, '#C0A481');
+  for (const sign of [-1, 1]) {
+    collider(ctx, sign * 11.5, 3, 0, 1.2, 6, 24);
+    collider(ctx, sign * 8.5, 2, -11.5, 7, 4, 1.2);
+    fortress(court, sign * 8.47, 0, -10.94, 0, 7.13, 4.3, sign === 1 ? 1 : 0, true, '#CEB498');
+    const side = court.at(sign * 10.91, 0, 0, -sign * Math.PI / 2);
+    for (let bay = 0; bay < 3; bay++) {
+      const offset = 8 * (bay - 1);
+      fortress(side, offset, 0, 0, 0, 8.04, 4.31, bay, false, '#B69270');
+      fortress(side, offset, 4.25, -0.36, 0, 8.04, [4.36, 5.42, 4.67][bay], bay + (sign > 0 ? 1 : 0), true, ivory);
+      const fresco = new THREE.Mesh(new THREE.PlaneGeometry(3.95, 2.82),
+        createCelMaterial(globals, { map: loadArtTexture('mural_weathered'), color: '#DFC7AC' }));
+      fresco.position.set(offset, 1.91, -0.114);
+      fresco.rotation.x = -0.094;
+      side.add(fresco);
+      if (bay !== 1) offeringChest(side, offset - 0.47, 0.48, 0);
+      else {
+        side.slab(0, 1.51, 0.43, 0.17, 3.51, 0.237, timber).rotation.z = 0.49;
+        rubble(side, 0.57, 0, 0.594, 12, sign, 1.11);
+      }
+    }
+    buildCofferedCeiling(side, 0, 3.85, 0.99, 22.6, 3.47, 14);
+    for (let index = 0; index <= 5; index++) {
+      const offset = index * 4.26 - 10.65;
+      buildCarvedTibetanColumn(side, null, offset, 0, 2.41, 3.61, 0.268);
+      if (index) tieBeam(side, [offset - 4.26, 3.59, 2.41], [offset, 3.59, 2.41], 0.73);
+      if (index === 1 || index === 4) buildSilkTempleBanner(side, offset + 0.77, 3.72, 2.42, 1.13);
+    }
+    for (const [east, south, height] of [[5.8, 3.5, 1.85], [6.2, -3.5, 1.21]]) {
+      collider(ctx, east * sign, 1.7, south, 0.882, 3.4, 0.882);
+      brokenColumn(court, east * sign, 0, south, height);
+    }
+    for (const south of [7.94, -6.2]) {
+      const wreck = court.at(sign * (south > 0 ? 3.17 : 5.58), 0, south + 0.33 * sign, 0.57 * sign);
+      wreck.rod([-1.08, 0.39, 0], [1.1, 0.352, 0], 0.368, '#C2AD8E', 'rock', 0.327, 10);
+      for (const end of [-1, 1]) wreck.ring(end * 0.94, 0.36, 0, 0.358, 0.042, stone, 'rock').rotation.y = Math.PI / 2;
+      vessel(wreck, -sign * 0.62, 0.393, 0.91, 1.32, true).rotation.z = sign * 1.48;
+      wreck.slab(-0.58, 0.109, -0.77, 2.35, 0.183, 0.149, walnut).rotation.y = -0.29;
+      rubble(wreck, -0.64, 0, 0.62, 14, south, 1.18);
+    }
+    court.rod([sign * 3.35, 0, 7.96], [sign * 3.76, 2.22, 7.64], 0.082, timber);
+    buildPrayerFlagString(court, globals, [sign * 3.76, 2.14, 7.64], [sign * 8.53, 3.63, 6.39], 8, 1.05);
+    buildPrayerFlagString(court, globals, [sign * 8.49, 3.68, -2.11], [sign * 3.58, 2.36, -8.72], 14, 1.52);
+    court.rod([sign * 3.62, 0, -8.72], [sign * 3.58, 2.48, -8.72], 0.058, timber);
+  }
+}
+
+function summitAltar(court: Scenery, ctx: LevelContext) {
+  collider(ctx, 0, 0.5, -5.2, 3.6, 1, 1.8);
+  for (let tier = 0; tier < 5; tier++) {
+    const width = 5.24 - 0.42 * tier;
+    for (let block = -2; block <= 2; block++) {
+      court.slab(block * width / 5, 0.1 + tier * 0.2, -5.47, width / 5 - 0.009, 0.198, 2.56 - 0.26 * tier,
+        tier % 2 ? stone : '#CCB89B', 'rock', 0.025);
+    }
+  }
+  for (const sign of [-1, 1]) {
+    brokenColumn(court, 2.43 * sign, 0, -5.71, sign > 0 ? 1.55 : 1.94);
+    vessel(court, 1.32 * sign, 1.01, -5.62, 0.74, true);
+  }
+  bowl(court, 0.54, 1.002, -5.08, 1.59, true);
+  phurba(court, 0, 1, -5.2, 2.42, true);
+  court.turned(0, 0.076, -1.6, [[0.38, 0], [0.38, 0.07], [0.22, 0.14], [0.15, 0.34], [0.264, 0.41], [0.293, 0.52]], '#9F7951', 'rock');
+  court.ring(0, 0.598, -1.6, 0.29, 0.029, gold).rotation.x = Math.PI / 2;
+}
 
 /**
  * 第五幕：《第四十九日正午》—— 山顶崩塌王宫坛城与双结局演出
@@ -23,16 +140,16 @@ import {
  *     巨影化作漫天温暖金砂消散，顾怀安面具碎裂痛哭，小满剪影挥手告别，画面褪为扎达白描素白长卷，枯井响起清澈水滴声！
  */
 export function createAct5SummitPalace(globals: GlobalShaderUniforms): ActModule {
-  let root = new THREE.Group();
+  let root = new Scenery();
   let ctx!: LevelContext;
 
   let guNpc!: ReturnType<typeof buildGuHuaianNPC>;
   let colossusMesh!: THREE.Mesh;
   let colossusMat!: THREE.ShaderMaterial;
-  let flameCloudsGroup = new THREE.Group();
-  let goldenSandPoints: THREE.Points | null = null;
+  let flameSky!: THREE.ShaderMaterial;
+  let goldenSandPoints: ReturnType<typeof driftingParticles> | null = null;
   let xiaomanSilhouette!: THREE.Mesh;
-  let blackGoldChains: THREE.Mesh[] = [];
+  let wavingSleeve!: THREE.Mesh;
 
   let stage: 'approach' | 'confront' | 'trial' | 'endingA' | 'endingB' = 'approach';
   let stageTimer = 0;
@@ -46,15 +163,13 @@ export function createAct5SummitPalace(globals: GlobalShaderUniforms): ActModule
 
     build(context: LevelContext) {
       ctx = context;
-      root = new THREE.Group();
+      root = new Scenery();
       ctx.scene.add(root);
 
       stage = 'approach';
       stageTimer = 0;
       trueEndingDamaruBeats = 0;
       endingTriggered = false;
-      blackGoldChains = [];
-      flameCloudsGroup = new THREE.Group();
       goldenSandPoints = null;
 
       // Ensure player has Damaru & Phurbas so BOTH Ending A and Ending B are always reachable!
@@ -66,7 +181,8 @@ export function createAct5SummitPalace(globals: GlobalShaderUniforms): ActModule
       ctx.setRightHandItem('damaru');
 
       // Blinding 49th-Day Noon + Panoramic Apocalyptic Flame-Cloud Thangka Sky Dome! (06_山顶_崩塌王宫与无明巨影终局.png)
-      globals.uKeyLightDir.value.set(0.0, 0.96, -0.25).normalize();
+      lightRig(root, globals, [0, 2, 0], 18);
+      globals.uKeyLightDir.value.set(-0.37, 0.96, -0.57).normalize();
       globals.uKeyLightColor.value.set('#FFF2CE');
       globals.uKeyLightIntensity.value = 1.38;
       globals.uAmbientColor.value.set('#7C5A46');
@@ -79,68 +195,17 @@ export function createAct5SummitPalace(globals: GlobalShaderUniforms): ActModule
         { pos: [0, 2.2, 0.5], color: '#FFD27A', intensity: 1.8 },
       ]);
       ctx.scene.background = new THREE.Color('#2B1412');
-      buildSkyDome(root, globals, 'sky_apocalypse', 0.004);
+      flameSky = buildSkyDome(root, globals, 'sky_apocalypse', 0.004).material;
 
       ctx.setEnvironmentAudio('SummitPalace');
       ctx.setPlayerPosition(0, 0, 11.5, 0);
-
-      // Roofless Collapsed Royal Palace Flagstone Courtyard (26m x 26m)
-      const floor = new THREE.Mesh(
-        new THREE.PlaneGeometry(26, 26),
-        createCelMaterial(globals, {
-          map: loadArtTexture('floor_flagstone'),
-          color: '#E5CFA9',
-          uvScale: [8, 8],
-        })
-      );
-      floor.rotation.x = -Math.PI / 2;
-      root.add(floor);
-
-      // Cracked Circular Stone Mandala at Center (0, 0.06, 0)
-      const mandalaOuter = new THREE.Mesh(
-        new THREE.RingGeometry(4.5, 5.2, 32),
-        createCelMaterial(globals, { color: PALETTE.gugeCinnabar, preserveColorInThangka: 1.0, doubleSided: true })
-      );
-      mandalaOuter.rotation.x = -Math.PI / 2;
-      mandalaOuter.position.y = 0.04;
-      root.add(mandalaOuter);
-
-      const mandalaInner = new THREE.Mesh(
-        new THREE.RingGeometry(2.2, 2.55, 24),
-        createCelMaterial(globals, { color: PALETTE.butterGold, preserveColorInThangka: 1.0, doubleSided: true })
-      );
-      mandalaInner.rotation.x = -Math.PI / 2;
-      mandalaInner.position.y = 0.05;
-      root.add(mandalaInner);
-
-      // Ruined White/Ochre Palace Side Walls & Broken Stone Pillars (for Ending A hiding)
-      addSolidBox(root, ctx, globals, -11.5, 3.0, 0, 1.2, 6.0, 24, PALETTE.boneWhite);
-      addSolidBox(root, ctx, globals, 11.5, 3.0, 0, 1.2, 6.0, 24, PALETTE.boneWhite);
-      addSolidBox(root, ctx, globals, 0, 2.0, 13.0, 24, 4.0, 1.2, PALETTE.boneWhite);
-      addSolidBox(root, ctx, globals, -8.5, 2.0, -11.5, 7, 4.0, 1.2, PALETTE.boneWhite);
-      addSolidBox(root, ctx, globals, 8.5, 2.0, -11.5, 7, 4.0, 1.2, PALETTE.boneWhite);
-
-      // Broken carved Tibetan palace columns (hiding spots for Ending A)
-      for (const [cx, cz] of [[-5.8, 3.5], [5.8, 3.5], [-6.2, -3.5], [6.2, -3.5]]) {
-        buildCarvedTibetanColumn(root, ctx, globals, cx, 0, cz, 3.4, 0.42);
-      }
-
-      // Prayer flags lining collapsed walls
-      buildPrayerFlagString(root, globals, new THREE.Vector3(-10, 4.2, 6), new THREE.Vector3(-6, 3.2, -6), 10, 2.0);
-      buildPrayerFlagString(root, globals, new THREE.Vector3(10, 4.2, 6), new THREE.Vector3(6, 3.2, -6), 10, 2.0);
-
-      // Remove crude primitive flame cones & extra sun disc — let the museum-grade panoramic sky_apocalypse dome shine unobstructed!
-      root.add(flameCloudsGroup);
-
-      // Central Altar: Giant Inverted Bronze Phurba + Kapala Skull Bowl
-      addSolidBox(root, ctx, globals, 0, 0.5, -5.2, 3.6, 1.0, 1.8, '#8E795E');
-      const giantInvertedPhurba = new THREE.Mesh(
-        new THREE.ConeGeometry(0.32, 2.4, 3),
-        createCelMaterial(globals, { color: PALETTE.oxidizedTurquoise, emissiveColor: PALETTE.gugeCinnabar, emissiveIntensity: 0.5, specularBlob: 0.9, preserveColorInThangka: 1.0 })
-      );
-      // Pointing UPWARD (inverted blood rite!)
-      giantInvertedPhurba.position.set(0, 2.1, -5.2);
-      root.add(giantInvertedPhurba);
+      paving(root, 0, 0, 26, 26, '#CBB291', {
+        contacts: [[0, -5.47, 5.25, 2.53], [-5.8, 3.5, 1, 1], [5.8, 3.5, 1, 1], [-6.2, -3.5, 1, 1],
+          [6.2, -3.5, 1, 1], [3.17, 8.27, 2.06, 0.76], [-3.17, 7.61, 2.06, 0.76]],
+      });
+      mandala(root, globals);
+      palaceWings(root, ctx, globals);
+      summitAltar(root, ctx);
 
       // Gu Huaian kneeling in front of the inverted giant Phurba
       guNpc = buildGuHuaianNPC(globals, false);
@@ -156,11 +221,42 @@ export function createAct5SummitPalace(globals: GlobalShaderUniforms): ActModule
       root.add(colossusMesh);
 
       // Ending B: Luminous Silhouette of Xiao Man waving gently goodbye by the prayer flags!
-      xiaomanSilhouette = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.1, 2.1),
-        new THREE.MeshBasicMaterial({ color: 0xfff5d6, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false })
-      );
-      xiaomanSilhouette.position.set(3.2, 1.25, -8.5);
+      const silhouette = new THREE.Shape();
+      silhouette.moveTo(-0.082, 1.27);
+      silhouette.bezierCurveTo(-0.34, 1.67, 0.35, 1.76, 0.117, 1.29);
+      silhouette.lineTo(0.26, 1.237);
+      silhouette.lineTo(0.369, 0.774);
+      silhouette.lineTo(0.25, 0.734);
+      silhouette.lineTo(0.158, 0.948);
+      silhouette.lineTo(0.286, 0.338);
+      silhouette.lineTo(0.157, 0.295);
+      silhouette.lineTo(0.177, 0.043);
+      silhouette.lineTo(0.053, 0.025);
+      silhouette.lineTo(0.019, 0.294);
+      silhouette.lineTo(-0.048, 0.043);
+      silhouette.lineTo(-0.195, 0.023);
+      silhouette.lineTo(-0.153, 0.328);
+      silhouette.lineTo(-0.287, 0.36);
+      silhouette.lineTo(-0.179, 1.052);
+      silhouette.lineTo(-0.378, 1.184);
+      silhouette.lineTo(-0.316, 1.336);
+      silhouette.closePath();
+      const radiance = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(3.3, 2.58, 1.36), transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false,
+      });
+      xiaomanSilhouette = new THREE.Mesh(new THREE.ShapeGeometry(silhouette), radiance);
+      xiaomanSilhouette.position.set(4.78, 0, -8.45);
+      const sleeve = new THREE.Shape();
+      sleeve.moveTo(-0.073, -0.042);
+      sleeve.lineTo(-0.094, 0.27);
+      sleeve.lineTo(-0.063, 0.28);
+      sleeve.bezierCurveTo(-0.127, 0.48, 0.076, 0.485, 0.026, 0.297);
+      sleeve.lineTo(0.059, 0.293);
+      sleeve.lineTo(0.073, -0.039);
+      sleeve.closePath();
+      wavingSleeve = new THREE.Mesh(new THREE.ShapeGeometry(sleeve), radiance);
+      wavingSleeve.position.set(-0.333, 1.26, 0);
+      xiaomanSilhouette.add(wavingSleeve);
       xiaomanSilhouette.visible = false;
       xiaomanSilhouette.userData.skipNormalPass = true;
       root.add(xiaomanSilhouette);
@@ -175,12 +271,9 @@ export function createAct5SummitPalace(globals: GlobalShaderUniforms): ActModule
       }
       const sandGeo = new THREE.BufferGeometry();
       sandGeo.setAttribute('position', new THREE.BufferAttribute(sandArr, 3));
-      goldenSandPoints = new THREE.Points(
-        sandGeo,
-        new THREE.PointsMaterial({ color: 0xf4ce6a, size: 0.16, transparent: true, opacity: 0.0, depthWrite: false })
-      );
+      goldenSandPoints = driftingParticles(sandGeo, '#FFDE82', 88, 0);
+      goldenSandPoints.material.blending = THREE.AdditiveBlending;
       goldenSandPoints.visible = false;
-      goldenSandPoints.userData.skipNormalPass = true;
       root.add(goldenSandPoints);
 
       // === ENDING A TRIGGER: Physical Suppression via Phurba / Talisman on Mandala Altar ===
@@ -258,13 +351,11 @@ export function createAct5SummitPalace(globals: GlobalShaderUniforms): ActModule
       });
 
       ctx.setObjective('走近崩塌王宫中央坛城，直面跪在巨型金刚橛前的导师顾怀安');
+      root.bake(globals);
     },
 
     update(dt: number, elapsed: number, stepped12: number) {
       const p = ctx.getPlayerPosition();
-
-      // Rotate 2D cinnabar flame clouds around frozen noon sun
-      flameCloudsGroup.rotation.z = stepped12 * 0.22;
 
       if (stage === 'approach' && p.z < 5.5) {
         stage = 'confront';
@@ -326,12 +417,12 @@ export function createAct5SummitPalace(globals: GlobalShaderUniforms): ActModule
         stageTimer += dt;
         // Dissolve colossal shadow upward into warm golden sand!
         colossusMat.uniforms.uDissolve.value = Math.min(1.05, stageTimer * 0.38);
-        flameCloudsGroup.scale.setScalar(Math.max(0.001, 1 - stageTimer * 0.25));
+        flameSky.uniforms.uFlameFade.value = Math.min(1, stageTimer * 0.25);
 
         // Golden sand motes drift skyward!
         if (goldenSandPoints) {
           goldenSandPoints.visible = true;
-          (goldenSandPoints.material as THREE.PointsMaterial).opacity = Math.min(0.9, stageTimer * 0.45);
+          goldenSandPoints.material.uniforms.opacity.value = Math.min(0.9, stageTimer * 0.45);
           const pos = goldenSandPoints.geometry.attributes.position as THREE.BufferAttribute;
           for (let i = 0; i < pos.count; i++) {
             pos.setY(i, (pos.getY(i) + dt * 1.45) % 14);
@@ -341,6 +432,7 @@ export function createAct5SummitPalace(globals: GlobalShaderUniforms): ActModule
 
         // Xiao Man's luminous silhouette appears & gently fades out
         xiaomanSilhouette.visible = true;
+        wavingSleeve.rotation.z = 0.23 + Math.sin(stepped12 * 4.56) * 0.41;
         (xiaomanSilhouette.material as THREE.MeshBasicMaterial).opacity =
           Math.sin(Math.min(1, stageTimer / 7.5) * Math.PI) * 0.85;
 
@@ -366,7 +458,7 @@ export function createAct5SummitPalace(globals: GlobalShaderUniforms): ActModule
     },
 
     dispose() {
-      ctx.scene.remove(root);
+      releaseLevel(root);
     },
   };
 
@@ -384,13 +476,20 @@ export function createAct5SummitPalace(globals: GlobalShaderUniforms): ActModule
       emissiveIntensity: 0.75,
       preserveColorInThangka: 1.0,
     });
-    for (let i = 0; i < 4; i++) {
-      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 12, 6), chainMat);
-      c.position.set((i - 1.5) * 2.5, 4.0, -9.0);
-      c.rotation.z = (i - 1.5) * 0.28;
-      root.add(c);
-      blackGoldChains.push(c);
+    const chains = new THREE.InstancedMesh(new THREE.TorusGeometry(0.113, 0.026, 5, 12), chainMat, 4 * 42);
+    const link = new THREE.Object3D();
+    link.scale.set(0.86, 1.64, 1);
+    for (let index = 0; index < 4; index++) {
+      const incline = (index - 1.5) * 0.28;
+      for (let row = 0; row < 42; row++) {
+        const along = (row - 18) * 0.295;
+        link.position.set((index - 1.5) * 2.5 - Math.sin(incline) * along, 4 + Math.cos(incline) * along, -9);
+        link.rotation.set(0, row % 2 ? 1.12 : -0.42, incline, 'ZYX');
+        link.updateMatrix();
+        chains.setMatrixAt(index * 42 + row, link.matrix);
+      }
     }
+    root.add(chains);
 
     ctx.saySequence(['VO_LIN_END_A', 'VO_GHA_END_A'], 0.8);
     ctx.setObjective('执念成障……脊柱正在逐渐冰冷僵直……');

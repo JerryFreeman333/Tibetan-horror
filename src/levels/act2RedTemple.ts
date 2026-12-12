@@ -1,31 +1,86 @@
 import * as THREE from 'three';
 import { ActModule, AABBCollider, LevelContext } from '../data/types';
-import { GlobalShaderUniforms, createCelMaterial, setShrineLights } from '../shaders/celMaterial';
+import { GlobalShaderUniforms, createCelMaterial, lightRig, setShrineLights } from '../shaders/celMaterial';
 import {
   createMantraRevealMaterial,
-  createTyndallBeamMaterial,
   createUnlitThangkaEntityMaterial,
 } from '../shaders/talismanShaders';
 import { getMantraWheelTexture } from '../textures/proceduralArt';
 import { loadArtTexture } from '../textures/assetLibrary';
 import { PALETTE } from '../data/palette';
 import {
-  addSolidBox,
-  buildCarvedTibetanColumn,
-  buildCofferedCeiling,
-  buildPrayerFlagString,
-  buildSilkTempleBanner,
-  buildWorldButterLamp,
+  buildCarvedTibetanColumn, buildCofferedCeiling, buildPrayerFlagString, buildSilkTempleBanner,
+  buildWorldButterLamp, pedestalLamp,
 } from './levelUtils';
 import {
-  buildFloatingDustMotes,
-  buildGugeAltarEnsemble,
-  buildOrnateTieBeam,
-  buildPedestalButterLamp,
-  buildRecessedTibetanPortal,
-  buildRubbleCluster,
-  buildTibetanOfferingChest,
+  Point, Scenery, buildGugeAltarEnsemble, cabinet, clerestory, cobweb, collider, drum, fieldNote, fieldRecorder,
+  offeringChest, paintedRail, plasterWall, portal, releaseLevel, rubble, shaft, stone,
+  paving, tieBeam, vessel, walnut,
 } from './sceneArchitecture';
+
+const windowCenter: Point = [-3.18, 5.86, -7.95];
+const lightFoot: Point = [0.9, 0, 1.42];
+
+function templeWalls(hall: Scenery, ctx: LevelContext, globals: GlobalShaderUniforms) {
+  paving(hall, 0, 0, 16.8, 16.8, '#B4A089', {
+    contacts: [[0, 0, 2.76, 1.59], [3.6, 3.6, 1, 1], [-3.6, 3.6, 1, 1], [3.6, -3.6, 1, 1], [-3.6, -3.6, 1, 1],
+      [-7.25, -4.4, 0.76, 1.85], [7.25, 4.4, 0.76, 1.85], [-7.25, 4.34, 0.76, 1.85], [5.39, -7.32, 1.85, 0.76]],
+  });
+  paving(hall, 0, -12.4, 5.4, 8);
+  collider(ctx, 0, 3.4, 8.2, 16.6, 6.8, 0.5);
+  plasterWall(hall, 0, 7.95, Math.PI, 16.65, 7.12);
+  for (const sign of [-1, 1]) {
+    collider(ctx, sign * 8.2, 3.4, 0, 0.5, 6.8, 16.6);
+    collider(ctx, sign * 5, 3.4, -8.2, 6.6, 6.8, 0.5);
+    collider(ctx, sign * 2.5, 2.2, -12.2, 0.5, 4.4, 8.2);
+    const wall = plasterWall(hall, sign * 7.95, 0, -sign * Math.PI / 2, 16.65, 7.12);
+    paintedRail(wall, 0, 6.53, 0, 16.66, 0.32, 0.2);
+    plasterWall(hall, sign * 2.25, -12.2, -sign * Math.PI / 2, 8.25, 4.45, '#937B68');
+    for (const south of [-5.95, 5.95]) {
+      rubble(hall, sign * 7.36, 0, south, 11, sign * south * 4, 0.88);
+      vessel(hall, sign * 6.8, 0, south + 0.46, 0.86);
+      cobweb(hall, [sign * 7.84, 6.68, south], -sign * 1.66, 1.63);
+    }
+  }
+  collider(ctx, 0, 5.3, -8.2, 3.6, 3, 0.5);
+  collider(ctx, 0, 2.2, -16.2, 5.6, 4.4, 0.5);
+  plasterWall(hall, 0, -15.98, 0, 5.6, 4.45);
+  plasterWall(hall, 5, -7.95, 0, 6.6, 7.12);
+  plasterWall(hall, 0, -7.95, 0, 3.41, 3.51, stone, 3.61);
+  plasterWall(hall, -5, -7.95, 0, 6.6, 5.07);
+  plasterWall(hall, -5, -7.95, 0, 6.6, 0.47, stone, 6.65);
+  plasterWall(hall, -6.13, -7.95, 0, 4.34, 1.58, stone, 5.07);
+  plasterWall(hall, -2.05, -7.95, 0, 0.7, 1.58, stone, 5.07);
+  clerestory(hall.at(...windowCenter), 1.56, 1.58, true);
+  const fresco = new THREE.Mesh(new THREE.PlaneGeometry(5.36, 5.36), createCelMaterial(globals, {
+    map: loadArtTexture('mural_full_south'), muralMap: loadArtTexture('mural_weathered'), muralPersistentReveal: 0.18,
+  }));
+  fresco.position.set(5.09, 3.48, -7.89);
+  hall.add(fresco);
+  for (const sign of [-1, 1]) {
+    const top = sign === 1 ? 6.29 : 5.01;
+    paintedRail(hall, sign * 5.06, top, -7.876, 5.54, 0.162, 0.083);
+    for (let row = 0; row < 5; row++) {
+      for (let index = 0; index < 5 - row; index++) {
+        hall.slab(sign * (7.63 - index * 0.487 + row % 2 * 0.13), 0.54 + row * 0.245, -7.872,
+          0.48, 0.24, 0.13, '#967255', 'rock', 0.031);
+      }
+    }
+  }
+  for (const south of [-9.2, -12.2, -15.2]) tieBeam(hall, [-2.32, 3.92, south], [2.32, 3.92, south], 0.76);
+  buildCofferedCeiling(hall, 0, 4.35, -12.1, 5.3, 8.4, 3);
+  buildCofferedCeiling(hall, 0, 6.94, 0, 16.4, 16.4, 9, 0.64);
+  offeringChest(hall, -7.25, -4.4, Math.PI / 2);
+  offeringChest(hall, 7.25, 4.4, -Math.PI / 2);
+  offeringChest(hall, -7.25, 4.34, Math.PI / 2);
+  offeringChest(hall, 5.39, -7.32, 0);
+  rubble(hall, 7.2, 0, -3.8, 9, 4);
+  rubble(hall, -6.7, 0, -7.17, 13, 3);
+  pedestalLamp(hall, globals, -2.58, 0, -7.1);
+  pedestalLamp(hall, globals, 3.56, 0, -7.06);
+  buildWorldButterLamp(hall, globals, 5.46, 0.82, -7.26);
+  buildWorldButterLamp(hall, globals, -1.74, 0.04, -13.3);
+}
 
 interface MuralNode {
   wall: 'east' | 'west' | 'south' | 'north';
@@ -48,14 +103,14 @@ interface MuralNode {
  * - 绕四根彩绘木柱躲避正面直视（直视刮脸 >2.2s 致死/触发松瓦护主），待北石门升起后按 C 滑铲脱出！
  */
 export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
-  let root = new THREE.Group();
+  let root = new Scenery();
   let ctx!: LevelContext;
 
   let murals: MuralNode[] = [];
   let tracedCount = 0;
   let covenantRestored = false;
   let northGateOpenProgress = 0; // 0..1
-  let northGateMesh!: THREE.Mesh;
+  let northGateMesh!: THREE.Group;
   let northGateCol: AABBCollider | undefined;
 
   // 2D Planar Wrathful Mural Deity stepping out of East wall!
@@ -79,7 +134,7 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
 
     build(context: LevelContext) {
       ctx = context;
-      root = new THREE.Group();
+      root = new Scenery();
       ctx.scene.add(root);
 
       murals = [];
@@ -93,10 +148,11 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
 
       // Dramatic Chiaroscuro Red Temple Lighting (Matches 01_中层_红庙壁画殿.png!):
       // Deep smoky indigo-charcoal upper rafters & corners; focused golden sunbeam & butter lamp pool on altar + murals!
-      globals.uKeyLightDir.value.set(-0.52, 0.78, 0.34).normalize();
+      lightRig(root, globals, [0, 3, 0], 12.6, windowCenter, lightFoot);
+      globals.uKeyLightDir.value.set(...windowCenter).sub(new THREE.Vector3(...lightFoot)).normalize();
       globals.uKeyLightColor.value.set('#F5D8A2');
-      globals.uKeyLightIntensity.value = 0.42;
-      globals.uAmbientColor.value.set('#1F1B24');
+      globals.uKeyLightIntensity.value = 0.29;
+      globals.uAmbientColor.value.set('#1B1922');
       globals.uShadowTint.value.set(PALETTE.oxidizedIndigo);
       globals.uFogColor.value.set('#131218');
       globals.uFogDensity.value = 0.028;
@@ -104,151 +160,50 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
       globals.uCeilingShadowY.value = 6.2;
       globals.uCeilingShadowStrength.value = 0.78;
       setShrineLights(globals, [
-        { pos: [0, 1.85, 0.2], color: '#FFCB66', intensity: 2.25, radius: 9.5 },     // Central Draped Altar Sunbeam + Lamp Pool
-        { pos: [6.4, 3.0, 0], color: '#F2A260', intensity: 1.35, radius: 7.5 },      // East Mural dramatic warm accent
-        { pos: [-5.6, 3.6, -2.5], color: '#E8C588', intensity: 1.25, radius: 7.8 },  // High Window shaft spill
-        { pos: [0, 1.5, -7.2], color: '#FFBC58', intensity: 1.15, radius: 6.2 },     // North Recessed Portal pedestal lamps
+        { pos: [0, 1.69, 0.12], color: '#FFDB93', intensity: 2.08, radius: 5.7 },
+        { pos: [5.16, 2.16, -5.72], color: '#FFD293', intensity: 1.6, radius: 6.8 },
+        { pos: [-3.16, 5.62, -6.9], color: '#FFE6BE', intensity: 1.86, radius: 7.6 },
+        { pos: [-2.49, 1.51, -6.75], color: '#FFC27A', intensity: 1.37, radius: 5.1 },
       ]);
       ctx.scene.background = new THREE.Color('#121117');
 
       ctx.setEnvironmentAudio('RedTemple');
       ctx.setPlayerPosition(0, 0, 6.2, 0);
 
-      // Aged Dusty Sandstone Flagstone Floor (Muted antique palette — NEVER neon orange!)
-      const floor = new THREE.Mesh(
-        new THREE.PlaneGeometry(18, 28),
-        createCelMaterial(globals, {
-          map: loadArtTexture('floor_flagstone'),
-          color: '#BBA486',
-          uvScale: [6, 9],
-          groundAO: 0.0,
-        })
-      );
-      floor.rotation.x = -Math.PI / 2;
-      floor.position.set(0, 0, -3);
-      root.add(floor);
-
-      const ceiling = new THREE.Mesh(
-        new THREE.PlaneGeometry(18, 28),
-        createCelMaterial(globals, {
-          map: loadArtTexture('timber_painted'),
-          color: '#3A2620',
-          uvScale: [4, 6],
-          doubleSided: true,
-        })
-      );
-      ceiling.rotation.x = Math.PI / 2;
-      ceiling.position.set(0, 6.8, -3);
-      root.add(ceiling);
-      buildCofferedCeiling(root, globals, 0, 6.75, 0, 16.4, 15.6, 8);
-
-      // Perimeter Hall Walls (Dusty antique Guge mud-plaster tone + projecting stone dado plinths along floor!)
-      addSolidBox(root, ctx, globals, 0, 3.4, 8.2, 16.6, 6.8, 0.5, '#B69C7D'); // South
-      addSolidBox(root, ctx, globals, -8.2, 3.4, 0, 0.5, 6.8, 16.6, '#B69C7D'); // West
-      addSolidBox(root, ctx, globals, 8.2, 3.4, 0, 0.5, 6.8, 16.6, '#B69C7D'); // East
-      addSolidBox(root, ctx, globals, -5.0, 3.4, -8.2, 6.6, 6.8, 0.5, '#B69C7D');
-      addSolidBox(root, ctx, globals, 5.0, 3.4, -8.2, 6.6, 6.8, 0.5, '#B69C7D');
-      addSolidBox(root, ctx, globals, 0, 5.3, -8.2, 3.6, 3.0, 0.5, '#B69C7D');
-
-      // Projecting stone dado skirting along wall bases + rubble piles & offering chests!
-      addSolidBox(root, null, globals, -7.85, 0.25, 0, 0.35, 0.5, 16.0, '#8A7660');
-      addSolidBox(root, null, globals, 7.85, 0.25, 0, 0.35, 0.5, 16.0, '#8A7660');
-      buildTibetanOfferingChest(root, globals, -7.25, 0, -4.4, Math.PI / 2);
-      buildTibetanOfferingChest(root, globals, 7.25, 0, 4.4, -Math.PI / 2);
-      buildTibetanOfferingChest(root, globals, -6.8, 0, 5.2, Math.PI / 2);
-      buildRubbleCluster(root, globals, -7.3, 0, 2.8, 6, 3, '#A68D72');
-      buildRubbleCluster(root, globals, 7.1, 0, -3.8, 7, 5, '#A68D72');
-      buildRubbleCluster(root, globals, 4.4, 0, -7.4, 5, 8, '#A68D72');
-
-      // Deeply Recessed Carved Tibetan North Stone Portal (Replaces flat black rectangle!)
-      const portal = buildRecessedTibetanPortal(root, globals, 0, 0, -8.1, 3.2, 3.6, 0);
-      northGateMesh = portal.doorMesh;
+      templeWalls(root, ctx, globals);
+      for (const [east, south] of PILLAR_COORDS) {
+        buildCarvedTibetanColumn(root, ctx, east, 0, south, 6.4);
+        root.slab(east, 6.49, south, 0.48, 0.93, 0.48, walnut);
+      }
+      for (const sign of [-1, 1]) {
+        const axis = sign * 3.6;
+        tieBeam(root, [-3.6, 5.99, axis], [3.6, 5.99, axis]);
+        tieBeam(root, [axis, 6.3, -3.6], [axis, 6.3, 3.6]);
+        tieBeam(root, [axis, 6.3, -8], [axis, 6.3, -3.6], 0.77);
+        tieBeam(root, [axis, 6.3, 3.6], [axis, 6.3, 8], 0.77);
+        for (const side of [-1, 1]) tieBeam(root, [3.6 * side, 5.99, axis], [8 * side, 5.99, axis], 0.85);
+        buildPrayerFlagString(root, globals, [-3.6, 5.78, axis], [3.6, 5.78, axis], 12, 0.35);
+        buildPrayerFlagString(root, globals, [axis, 6.12, -3.6], [axis, 6.12, 3.6], 11, 0.33);
+        buildSilkTempleBanner(root, axis, 6.32, 0.26);
+      }
+      buildSilkTempleBanner(root, 1.18, 6.01, -3.6, 1.59);
+      shaft(root, globals, windowCenter, lightFoot, 0.72, 1.67, '#FFE0A4');
+      buildGugeAltarEnsemble(root, ctx);
+      buildWorldButterLamp(root, globals, 0, 0.992, 0.017, 1.29);
+      northGateMesh = portal(root, globals, 0, 0, -8.1, 3.4, 3.6);
       northGateCol = {
         id: 'red_north_gate',
         minX: -1.7, maxX: 1.7, minY: 0, maxY: 3.6, minZ: -8.5, maxZ: -7.7, enabled: true,
       };
       ctx.addCollider(northGateCol);
-      buildPedestalButterLamp(root, globals, -2.35, 0, -7.2);
-      buildPedestalButterLamp(root, globals, 3.55, 0, -7.2);
-
-      // North Stairwell Corridor
-      addSolidBox(root, ctx, globals, -2.5, 2.2, -12.2, 0.5, 4.4, 8.2, '#9E856B');
-      addSolidBox(root, ctx, globals, 2.5, 2.2, -12.2, 0.5, 4.4, 8.2, '#9E856B');
-      addSolidBox(root, ctx, globals, 0, 2.2, -16.2, 5.6, 4.4, 0.5, '#9E856B');
-
-      // 4 Tall Carved Painted Tibetan Timber Columns + Ornate Multi-Beam Tie-Beam Canopy (梁枋 + 雀替)!
-      for (const [px, pz] of PILLAR_COORDS) {
-        buildCarvedTibetanColumn(root, ctx, globals, px, 0, pz, 6.4, 0.42);
-      }
-      buildOrnateTieBeam(root, globals, new THREE.Vector3(-3.6, 5.5, -3.6), new THREE.Vector3(3.6, 5.5, -3.6));
-      buildOrnateTieBeam(root, globals, new THREE.Vector3(-3.6, 5.5, 3.6), new THREE.Vector3(3.6, 5.5, 3.6));
-      buildOrnateTieBeam(root, globals, new THREE.Vector3(-3.6, 5.5, -3.6), new THREE.Vector3(-3.6, 5.5, 3.6));
-      buildOrnateTieBeam(root, globals, new THREE.Vector3(3.6, 5.5, -3.6), new THREE.Vector3(3.6, 5.5, 3.6));
-
-      // Hanging Cylindrical Silk Temple Banners (经幢)
-      buildSilkTempleBanner(root, globals, 0, 6.4, -2.2);
-      buildSilkTempleBanner(root, globals, -3.6, 6.4, 0);
-      buildSilkTempleBanner(root, globals, 3.6, 6.4, 0);
-
-      // Deeply Recessed Grated Tibetan High Clerestory Window on West Upper Wall
-      const winFrame = new THREE.Group();
-      winFrame.position.set(-7.92, 5.2, -1.2);
-      winFrame.rotation.y = Math.PI / 2;
-      const winGlow = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.55, 1.55),
-        new THREE.MeshBasicMaterial({ color: 0xfff3cf })
-      );
-      winGlow.userData.skipNormalPass = true;
-      winFrame.add(winGlow);
-      const barMat = createCelMaterial(globals, { color: '#2B211C' });
-      for (let b = -0.55; b <= 0.55; b += 0.275) {
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.6, 0.14), barMat);
-        bar.position.set(b, 0, 0.06);
-        winFrame.add(bar);
-      }
-      root.add(winFrame);
-
-      // Drifting 12 FPS Golden Dust Motes floating through the Tyndall sunbeam!
-      buildFloatingDustMotes(root, new THREE.Vector3(-1.2, 0.6, 0), [7.5, 5.2, 6.5], 160, 0xf6d892);
-
-      // Crossbeams & Prayer Banners overhead
-      buildPrayerFlagString(root, globals, new THREE.Vector3(-3.6, 5.2, -3.6), new THREE.Vector3(3.6, 5.2, -3.6), 9, 0.4);
-      buildPrayerFlagString(root, globals, new THREE.Vector3(-3.6, 5.2, 3.6), new THREE.Vector3(3.6, 5.2, 3.6), 9, 0.4);
-      buildPrayerFlagString(root, globals, new THREE.Vector3(-3.6, 5.2, -3.6), new THREE.Vector3(-3.6, 5.2, 3.6), 9, 0.4);
-      buildPrayerFlagString(root, globals, new THREE.Vector3(3.6, 5.2, -3.6), new THREE.Vector3(3.6, 5.2, 3.6), 9, 0.4);
-
-      // Knife-sharp volumetric Tyndall dust beam slanting from high window onto central altar!
-      const beam = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.65, 2.1, 8.4, 14, 1, true),
-        createTyndallBeamMaterial(globals, '#F6DA9D')
-      );
-      beam.position.set(-2.2, 3.6, 0.2);
-      beam.rotation.z = -0.52;
-      beam.userData.skipNormalPass = true;
-      root.add(beam);
-
-      // Sculpted Carved Wooden Tibetan Altar Ensemble with Draped Brocade Cloth, Kapala Bowls & Butter Lamp!
-      buildGugeAltarEnsemble(root, ctx, globals, 0, 0, 0);
-      buildWorldButterLamp(root, globals, 0, 1.0, 0);
-
       // Pickup Damaru Hand Drum
-      const damaruProp = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.18, 0.18, 0.26, 12),
-        createCelMaterial(globals, {
-          color: PALETTE.boneWhite,
-          emissiveColor: PALETTE.butterGold,
-          emissiveIntensity: 0.65,
-          preserveColorInThangka: 1.0,
-        })
-      );
-      damaruProp.rotation.z = Math.PI / 2;
-      damaruProp.position.set(-0.55, 1.12, 0.1);
+      const damaruProp = drum(root, -0.55, 1.164, 0.1, 0.181, 0.48, true).bake(globals, false);
       if (ctx.inventory.hasDamaru) damaruProp.visible = false;
-      root.add(damaruProp);
 
       ctx.addInteractable({
         id: 'act2_damaru',
         mesh: damaruProp,
+        getWorldPos: () => new THREE.Vector3(-0.55, 1.12, 0.1),
         label: '拾取【达玛鲁双面手鼓】（按 R / 右键 发射声波显影）',
         range: 3.2,
         enabled: !ctx.inventory.hasDamaru,
@@ -265,15 +220,11 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
       });
 
       // Readable Note 2 on Altar
-      const note2 = new THREE.Mesh(
-        new THREE.BoxGeometry(0.32, 0.04, 0.26),
-        createCelMaterial(globals, { color: PALETTE.boneWhite, emissiveColor: PALETTE.gugeCinnabar, emissiveIntensity: 0.4, preserveColorInThangka: 1.0 })
-      );
-      note2.position.set(0.65, 0.99, 0.15);
-      root.add(note2);
+      const note2 = fieldNote(root, globals, 0.65, 1.008, 0.15);
       ctx.addInteractable({
         id: 'act2_note2',
         mesh: note2,
+        getWorldPos: () => new THREE.Vector3(0.65, 0.99, 0.15),
         label: '阅读《顾怀安壁画修复记录 · 残页二》',
         range: 3.0,
         enabled: true,
@@ -313,7 +264,7 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
         },
         {
           wall: 'north', mantraId: 'MANTRA_REALM',
-          pos: new THREE.Vector3(-4.8, 3.6, -7.90), rotY: 0,
+          pos: new THREE.Vector3(-4.8, 2.86, -7.90), rotY: 0,
           mantraPos: new THREE.Vector3(-4.8, 1.35, -7.85),
           echoVo: '', linVo: 'VO_LIN_ACT2_05',
         },
@@ -329,7 +280,7 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
           muralPersistentReveal: 0.34,
           preserveColorInThangka: 1.0,
         });
-        const muralMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 5.4), muralMat);
+        const muralMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.6, d.wall === 'north' ? 4.18 : 5.4), muralMat);
         muralMesh.position.copy(d.pos);
         muralMesh.rotation.y = d.rotY;
         root.add(muralMesh);
@@ -418,7 +369,8 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
       });
 
       // North Gate Covenant Restoration Pedestal (正插复约机关)
-      const pedestal = addSolidBox(root, ctx, globals, 2.3, 0.55, -7.2, 0.9, 1.1, 0.9, '#644835').mesh;
+      collider(ctx, 2.3, 0.55, -7.2, 0.9, 1.1, 0.9);
+      cabinet(root, 2.3, 0, -7.2, 0, 0.9, 0.9, 1.1);
       const sealOrb = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.24, 0),
         createCelMaterial(globals, {
@@ -467,12 +419,8 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
       root.add(deityMesh);
 
       // North Stairwell: Tape 03 + Exit Door to Act 3 Opera Stage!
-      const tape3 = new THREE.Mesh(
-        new THREE.BoxGeometry(0.2, 0.08, 0.3),
-        createCelMaterial(globals, { color: '#2E343B', emissiveColor: PALETTE.gugeCinnabar, emissiveIntensity: 0.9, preserveColorInThangka: 1.0 })
-      );
-      tape3.position.set(1.2, 0.15, -11.5);
-      root.add(tape3);
+      const tape3 = fieldRecorder(root, globals, 1.2, 0.15, -11.5);
+      root.slab(1.21, 0.039, -11.5, 0.52, 0.136, 0.47, stone, 'rock', 0.058).rotation.y = -0.18;
 
       ctx.addInteractable({
         id: 'act2_tape3',
@@ -489,10 +437,11 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
         },
       });
 
-      const exitDoor = addSolidBox(root, null, globals, 0, 2.0, -15.8, 2.8, 3.6, 0.4, PALETTE.gugeCinnabar, { preservePop: 1.0 }).mesh;
+      const exitDoor = portal(root, globals, 0, 0, -15.52, 2.8, 3.6);
       ctx.addInteractable({
         id: 'act2_to_act3',
         mesh: exitDoor,
+        getWorldPos: () => new THREE.Vector3(0, 2, -15.8),
         label: '推开戏院木门，进入第三幕【废弃露天藏戏台】',
         range: 3.5,
         enabled: true,
@@ -503,6 +452,7 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
 
       ctx.sayLine('VO_LIN_ACT2_01', 0.4);
       ctx.setObjective('调查红庙中央木祭坛：拾取【达玛鲁双面手鼓】与《顾怀安壁画修复记录·残页二》');
+      root.bake(globals);
     },
 
     update(dt: number, _elapsed: number, stepped12: number) {
@@ -519,7 +469,7 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
       if (covenantRestored && northGateOpenProgress < 1.0) {
         northGateOpenProgress = Math.min(1.0, northGateOpenProgress + dt * 0.13);
         const liftY = northGateOpenProgress * 2.6;
-        northGateMesh.position.y = 1.9 + liftY;
+        northGateMesh.position.y = 1.8 + liftY;
         if (northGateCol) {
           northGateCol.minY = liftY;
           if (northGateOpenProgress > 0.45) {
@@ -595,7 +545,7 @@ export function createAct2RedTemple(globals: GlobalShaderUniforms): ActModule {
     },
 
     dispose() {
-      ctx.scene.remove(root);
+      releaseLevel(root);
     },
   };
 }

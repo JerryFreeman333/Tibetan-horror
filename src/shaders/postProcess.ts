@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { GlobalShaderUniforms } from './celMaterial';
 
 /**
  * 《赤土无明》升级版四层 3D 渲 2D 重彩绘本后处理管线 (Museum-Grade Custom GLSL Pipeline)
@@ -17,6 +18,13 @@ export class ChituPostProcessor {
   private postScene: THREE.Scene;
   private postCamera: THREE.OrthographicCamera;
   private postMaterial: THREE.ShaderMaterial;
+  private shadowRoot?: THREE.Object3D;
+  private sunTarget = new THREE.WebGLRenderTarget(1536, 1536, {
+    depthTexture: new THREE.DepthTexture(1536, 1536, THREE.UnsignedIntType),
+  });
+  private depthMaterial = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
+  private normalClear = new THREE.Color(0.5, 0.5, 1);
+  private excluded: THREE.Object3D[] = [];
 
   constructor(renderer: THREE.WebGLRenderer, width: number, height: number) {
     this.renderer = renderer;
@@ -28,6 +36,7 @@ export class ChituPostProcessor {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
       format: THREE.RGBAFormat,
+      type: renderer.extensions.has('EXT_color_buffer_float') ? THREE.HalfFloatType : THREE.UnsignedByteType,
       depthTexture: depthTex,
       depthBuffer: true,
     });
@@ -124,10 +133,11 @@ export class ChituPostProcessor {
           vec2 q = p;
           q.x += sin(p.y * 5.8 + t * 1.1) * 0.14;
           q.y += cos(p.x * 5.2 - t * 0.9) * 0.14;
-          float n1 = noise2D(q * 6.0 + vec2(t * 0.25, -t * 0.20));
-          float n2 = noise2D(q * 12.5 - vec2(t * 0.35, t * 0.30));
-          float swirl = sin((n1 * 6.2831) + length(q) * 10.5 - t * 1.6) * 0.5 + 0.5;
-          return n1 * 0.48 + n2 * 0.22 + swirl * 0.38;
+          vec2 curl = fract(q * vec2(2.9, 3.8) + vec2(0.042, -0.033) * t) - 0.5;
+          float radius = length(curl);
+          float path = atan(curl.y, curl.x) + radius * 14. + t * 0.6;
+          float swirl = (1. - smoothstep(0.24, 0.5, radius)) * sin(path);
+          return noise2D(q * 4. + t * 0.08) * 0.54 + 0.21 + 0.25 * swirl;
         }
 
         void main() {
@@ -142,10 +152,12 @@ export class ChituPostProcessor {
           bloom += max(vec3(0.0), texture2D(tDiffuse, vUv + texel * vec2( 0.0, -3.0)).rgb - 0.72);
           bloom += max(vec3(0.0), texture2D(tDiffuse, vUv + texel * vec2( 6.0,  6.0)).rgb - 0.78);
           bloom += max(vec3(0.0), texture2D(tDiffuse, vUv + texel * vec2(-6.0, -6.0)).rgb - 0.78);
-          sceneCol += bloom * 0.18;
+          sceneCol += min(bloom, vec3(1.6)) * vec3(0.092, 0.064, 0.036);
+          sceneCol = sceneCol / (1. + max(vec3(0.), sceneCol - 0.57) * 0.82);
+          sceneCol = sRGBTransferOETF(vec4(max(sceneCol, vec3(0.)), 1.)).rgb;
 
           // --- 1. Refined Depth + Normal Sobel Iron-Wire Outline Pass ---
-          float inkJitter = (noise2D(vUv * 55.0 + floor(uTime * 5.0) * 0.01) - 0.5) * 0.55;
+          float inkJitter = (noise2D(vUv * 97.) - 0.5) * 0.46;
           vec2 sUv = vUv + texel * inkJitter;
 
           float dC  = linearizeDepth(texture2D(tDepth, sUv).r);
@@ -160,7 +172,7 @@ export class ChituPostProcessor {
 
           float gxD = -dTL - 2.0 * dL - dBL + dTR + 2.0 * dR + dBR;
           float gyD = -dTL - 2.0 * dT - dTR + dBL + 2.0 * dB + dBR;
-          float edgeDepth = sqrt(gxD * gxD + gyD * gyD) * 52.0;
+          float edgeDepth = length(vec2(gxD, gyD)) / max(dC + uNear / uFar, 0.003);
 
           // Sky guard: don't outline distant sky dome (dC > 0.96)
           float notSky = 1.0 - smoothstep(0.92, 0.985, dC);
@@ -179,13 +191,15 @@ export class ChituPostProcessor {
           float edgeNormal = length(gxN) + length(gyN);
 
           // Subtle crevice contact darkening (depth concavity)
-          float avgNeighborD = (dTL + dTR + dBL + dBR) * 0.25;
-          float crevice = clamp((dC - avgNeighborD) * 140.0, 0.0, 1.0) * notSky;
-          sceneCol *= (1.0 - crevice * 0.26);
+          vec4 nearDepth = vec4(dT, dB, dL, dR);
+          vec4 recess = clamp((dC - nearDepth) * uFar, -0.22, 0.22);
+          float crevice = smoothstep(0.006, 0.23, dot(recess, vec4(1.))) * notSky;
+          sceneCol *= 1. - crevice * 0.21;
 
           float luma = dot(sceneCol, vec3(0.299, 0.587, 0.114));
           float dryBreak = smoothstep(0.20, 0.82, noise2D(vUv * 140.0));
-          float edgeRaw = max(smoothstep(0.22, 0.58, edgeDepth), smoothstep(0.95, 2.05, edgeNormal) * 0.85) * notSky;
+          float edgeRaw = max(smoothstep(0.11, 0.39, edgeDepth), smoothstep(1.03, 2.44, edgeNormal) * 0.8) * notSky;
+          edgeRaw *= 1. - 0.66 * smoothstep(12., 51., dC * uFar);
 
           // Also extract inner mural/stone ink lines for Black Thangka 24K Gold filigree!
           float lumaL = dot(texture2D(tDiffuse, sUv + texel * vec2(-1.0, 0.0)).rgb, vec3(0.3, 0.59, 0.11));
@@ -194,20 +208,20 @@ export class ChituPostProcessor {
           float lumaD = dot(texture2D(tDiffuse, sUv + texel * vec2( 0.0,-1.0)).rgb, vec3(0.3, 0.59, 0.11));
           float texInkEdge = smoothstep(0.08, 0.22, abs(lumaL - lumaR) + abs(lumaU - lumaD)) * notSky;
 
-          float criticalPhase = smoothstep(46.0, 29.0, uBloodOxygen); // 45%-25% Black Thangka 24K Gold-Line!
-          float severePhase   = smoothstep(25.0, 12.0, uBloodOxygen); // <25% Severe Avidya Cinnabar Clouds!
+          float criticalPhase = 1. - smoothstep(29., 46., uBloodOxygen);
+          float severePhase = 1. - smoothstep(12., 25., uBloodOxygen);
 
           vec3 inkCharcoal = vec3(0.09, 0.08, 0.085);   // #171416
           vec3 gold24k     = vec3(0.98, 0.79, 0.30);    // #FAC94D luminous 24K gold contour
           vec3 avidyaRed   = vec3(0.88, 0.21, 0.15);    // #E03526 cinnabar edge
 
           // In Normal O2: clean charcoal iron-wire outlines on geometry edges
-          float geomMask = edgeRaw * mix(0.88, 0.55 + 0.35 * dryBreak, smoothstep(0.38, 0.82, luma));
-          vec3 col = mix(sceneCol, inkCharcoal, clamp(geomMask * (1.0 - criticalPhase * 0.85), 0.0, 0.90));
+          float geomMask = edgeRaw * (0.62 + 0.21 * dryBreak) * (1. - 0.45 * smoothstep(0.74, 1., luma));
+          vec3 col = mix(sceneCol, min(sceneCol * 0.42, inkCharcoal), geomMask * (1. - criticalPhase * 0.85));
 
           // In Black Thangka Critical Hypoxia: BOTH geometry edges AND hand-inked stone seams GLEAM IN 24K GOLD!
           if (criticalPhase > 0.01) {
-            float goldLineMask = clamp(edgeRaw * 1.15 + texInkEdge * 0.58 * (1.0 - luma * 0.7), 0.0, 1.0);
+            float goldLineMask = clamp(pow(edgeRaw, 1.45) * 1.12 + texInkEdge * 0.44 * (1.0 - luma * 0.7), 0.0, 1.0);
             vec3 thangkaLine = mix(gold24k, mix(avidyaRed, gold24k, 0.45), severePhase * 0.72);
             col = mix(col, thangkaLine * 1.15, goldLineMask * criticalPhase * 0.92);
           }
@@ -219,7 +233,7 @@ export class ChituPostProcessor {
           vec2 sphereUv = vec2(atan(worldRay.x, worldRay.z) * 1.6, asin(clamp(worldRay.y, -1.0, 1.0)) * 2.4);
 
           float paperFiber = noise2D(sphereUv * 42.0) * 0.6 + noise2D(sphereUv * 105.0) * 0.4;
-          col += vec3((paperFiber - 0.5) * 0.055) * vec3(1.05, 0.96, 0.82);
+          col += vec3((paperFiber - 0.5) * 0.041 + (hash21(gl_FragCoord.xy) - 0.5) * 0.029) * vec3(1.05, 0.96, 0.82);
 
           // --- 3. Layered 2D Tibetan Scrolling Cloud Vignette (卷云暗角 — Panel 3) ---
           vec2 centered = (vUv - 0.5) * vec2(uAspect, 1.0);
@@ -246,11 +260,11 @@ export class ChituPostProcessor {
           if (uMaskFactor > 0.01) {
             vec2 leftEye  = vec2((vUv.x - 0.34) * uAspect, (vUv.y - 0.52) * 1.25);
             vec2 rightEye = vec2((vUv.x - 0.66) * uAspect, (vUv.y - 0.52) * 1.25);
-            float holeL = smoothstep(0.24, 0.15, length(leftEye * vec2(0.84, 1.15)));
-            float holeR = smoothstep(0.24, 0.15, length(rightEye * vec2(0.84, 1.15)));
+            float holeL = 1. - smoothstep(0.15, 0.24, length(leftEye * vec2(0.84, 1.15)));
+            float holeR = 1. - smoothstep(0.15, 0.24, length(rightEye * vec2(0.84, 1.15)));
             float holes = clamp(holeL + holeR, 0.0, 1.0);
-            float rimL = smoothstep(0.032, 0.0, abs(length(leftEye * vec2(0.84, 1.15)) - 0.21));
-            float rimR = smoothstep(0.032, 0.0, abs(length(rightEye * vec2(0.84, 1.15)) - 0.21));
+            float rimL = 1. - smoothstep(0.0, 0.032, abs(length(leftEye * vec2(0.84, 1.15)) - 0.21));
+            float rimR = 1. - smoothstep(0.0, 0.032, abs(length(rightEye * vec2(0.84, 1.15)) - 0.21));
             float maskRim = clamp(rimL + rimR, 0.0, 1.0);
 
             float woodGrain = noise2D(vUv * vec2(44.0, 9.0));
@@ -338,37 +352,67 @@ export class ChituPostProcessor {
     );
   }
 
+  private cacheSun(scene: THREE.Scene) {
+    const root = scene.children.find(child => child.userData.sunRig);
+    if (root === this.shadowRoot) return;
+    this.shadowRoot = root;
+    if (!root) return;
+    const { globals, center, extent } = root.userData.sunRig as {
+      globals: GlobalShaderUniforms; center: [number, number, number]; extent: number;
+    };
+    const sun = new THREE.OrthographicCamera(-extent, extent, extent, -extent, 0.1, 140);
+    sun.position.set(...center).addScaledVector(globals.uKeyLightDir.value, 68);
+    sun.lookAt(...center);
+    const override = scene.overrideMaterial;
+    scene.traverseVisible(child => {
+      if ((child instanceof THREE.Mesh || child instanceof THREE.Points || child instanceof THREE.Line)
+        && (!child.userData.castsSun || child.userData.wind)) {
+        this.excluded.push(child);
+        child.visible = false;
+      }
+    });
+    scene.overrideMaterial = this.depthMaterial;
+    this.renderer.setRenderTarget(this.sunTarget);
+    this.renderer.autoClear = true;
+    this.renderer.render(scene, sun);
+    scene.overrideMaterial = override;
+    for (const child of this.excluded) child.visible = true;
+    this.excluded.length = 0;
+    globals.uSunDepth.value = this.sunTarget.depthTexture;
+    globals.uSunMatrix.value.multiplyMatrices(sun.projectionMatrix, sun.matrixWorldInverse);
+  }
+
   public render(
     scene: THREE.Scene,
     camera: THREE.PerspectiveCamera,
     viewmodelScene?: THREE.Scene,
     viewmodelCamera?: THREE.PerspectiveCamera
   ): void {
-    // Pass 1: World Color + Depth
+    this.cacheSun(scene);
     this.renderer.setRenderTarget(this.colorTarget);
     this.renderer.autoClear = true;
     this.renderer.render(scene, camera);
 
     // Pass 2: World Normals (skip volumetric beams, flame halos, and sky domes!)
-    const hiddenForNormals: THREE.Object3D[] = [];
-    scene.traverse((obj) => {
-      if (obj.visible && obj.userData.skipNormalPass) {
+    scene.traverseVisible((obj) => {
+      if (obj.userData.skipNormalPass || obj.userData.wind || (obj instanceof THREE.Mesh && obj.material.transparent)) {
         obj.visible = false;
-        hiddenForNormals.push(obj);
+        this.excluded.push(obj);
       }
     });
 
     const prevOverride = scene.overrideMaterial;
     const prevBg = scene.background;
     scene.overrideMaterial = this.normalMaterial;
-    scene.background = new THREE.Color(0x8080ff);
+    scene.background = this.normalClear;
     this.renderer.setRenderTarget(this.normalTarget);
     this.renderer.autoClear = true;
     this.renderer.render(scene, camera);
 
     scene.overrideMaterial = prevOverride;
     scene.background = prevBg;
-    for (const obj of hiddenForNormals) obj.visible = true;
+    for (const obj of this.excluded) obj.visible = true;
+    this.excluded.length = 0;
 
     // Pass 3: Composite World with Sobel Ink / Black-Thangka Gold-Line / Paper / Clouds to Screen
     this.renderer.setRenderTarget(null);

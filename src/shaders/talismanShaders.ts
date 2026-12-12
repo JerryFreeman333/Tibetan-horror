@@ -163,11 +163,13 @@ export function createLiveFlameMaterial(globals: GlobalShaderUniforms): THREE.Sh
 
         // Teardrop SDF
         float widthAtY = mix(0.26, 0.02, clamp(p.y / 0.85, 0.0, 1.0)) * smoothstep(-0.18, 0.15, p.y);
-        float flameCore = smoothstep(widthAtY * 0.55, 0.0, abs(p.x)) * smoothstep(-0.08, 0.08, p.y) * smoothstep(0.75, 0.25, p.y);
-        float flameBody = smoothstep(widthAtY * 1.25, widthAtY * 0.15, abs(p.x)) * smoothstep(-0.14, 0.05, p.y) * smoothstep(0.95, 0.2, p.y);
+        float distanceToWick = abs(p.x) / max(0.001, widthAtY);
+        float flameCore = (1. - smoothstep(0.12, 0.49, distanceToWick)) * smoothstep(-0.08, 0.08, p.y) * (1. - smoothstep(0.25, 0.75, p.y));
+        float flameBody = (1. - smoothstep(0.42, 0.81, distanceToWick)) * smoothstep(-0.14, 0.05, p.y) * (1. - smoothstep(0.32, 0.94, p.y));
 
         // Warm soft circular halo aura
-        float aura = exp(-dot(p - vec2(0.0, 0.26), p - vec2(0.0, 0.26)) * 3.4) * 0.52;
+        float aura = exp(-dot(p - vec2(0.0, 0.26), p - vec2(0.0, 0.26)) * 4.4) * 0.79
+                   * (1. - smoothstep(0.28, 0.49, length(vUv - 0.5)));
 
         vec3 col = vec3(1.0, 0.96, 0.82) * flameCore * 1.6
                  + vec3(0.98, 0.68, 0.18) * flameBody * 1.15
@@ -196,6 +198,9 @@ export function createSkyDomeMaterial(
       uBloodOxygen: globals.uBloodOxygen,
       uTint: { value: new THREE.Color('#FFFFFF') },
       uSpinSpeed: { value: 0.0 },
+      uApocalypse: { value: 0.0 },
+      uFlameFade: { value: 0.0 },
+      uHaze: globals.uFogColor,
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -210,17 +215,22 @@ export function createSkyDomeMaterial(
       uniform float uBloodOxygen;
       uniform vec3 uTint;
       uniform float uSpinSpeed;
+      uniform float uApocalypse;
+      uniform float uFlameFade;
+      uniform vec3 uHaze;
       varying vec2 vUv;
 
       void main() {
-        // Mirror-tile horizontally so 16:9 panoramic illustration wraps 360° with ZERO seam!
-        float u = fract(vUv.x * 2.0 + uTime * uSpinSpeed);
-        u = u > 1.0 ? 2.0 - u : u;
-        float mirrorU = abs(fract(vUv.x + uTime * uSpinSpeed) * 2.0 - 1.0);
-        vec2 suv = vec2(mirrorU, clamp(vUv.y * 1.15 - 0.08, 0.01, 0.99));
+        float drift = sin(uTime * 0.14) * uSpinSpeed * 2.5;
+        float mirrorU = abs(fract(vUv.x + drift * (1. - uApocalypse)) * 2.0 - 1.0);
+        float horizon = mix(0.285, 0.382, uApocalypse);
+        vec2 suv = vec2(mirrorU, clamp((vUv.y - 0.5) * 1.83 + horizon, 0.003, 0.997));
+        suv.x += drift * uApocalypse * smoothstep(0.12, 0.38, distance(suv, vec2(0.5, 0.7)));
+        suv.x = clamp(suv.x, 0.002, 0.998);
         vec3 col = texture2D(uMap, suv).rgb * uTint;
-
-        float severe = smoothstep(26.0, 12.0, uBloodOxygen);
+        col = mix(col, vec3(0.97, 0.83, 0.58) * (0.76 + col.r * 0.24), uFlameFade);
+        col = mix(uHaze, col, smoothstep(0.32, 0.48, vUv.y));
+        float severe = 1. - smoothstep(12.0, 26.0, uBloodOxygen);
         col = mix(col, col * vec3(1.2, 0.72, 0.65), severe * 0.45);
         gl_FragColor = vec4(col, 1.0);
       }
@@ -385,6 +395,8 @@ export function createLuWaterMaterial(globals: GlobalShaderUniforms): THREE.Shad
       uSteppedTime12: globals.uSteppedTime12,
       uEyeOpen: { value: 0.0 },
       uSealed: { value: 0.0 },
+      uLamp: globals.uLampPos,
+      uStrength: globals.uLampIntensity,
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -401,6 +413,8 @@ export function createLuWaterMaterial(globals: GlobalShaderUniforms): THREE.Shad
       uniform float uSteppedTime12;
       uniform float uEyeOpen;
       uniform float uSealed;
+      uniform vec3 uLamp;
+      uniform float uStrength;
       varying vec2 vUv;
       varying vec3 vWorldPos;
 
@@ -409,36 +423,45 @@ export function createLuWaterMaterial(globals: GlobalShaderUniforms): THREE.Shad
         float lidHeight = mix(0.04, 0.44, openAmount);
         float upper = lidHeight * (1.0 - x * x * 1.1);
         float inside = step(abs(p.y), max(0.0, upper)) * step(abs(x), 0.95);
-        float rim = smoothstep(0.07, 0.0, abs(abs(p.y) - max(0.0, upper))) * step(abs(x), 0.96);
+        float rim = (1. - smoothstep(0.006, 0.044, abs(abs(p.y) - max(0.0, upper)))) * step(abs(x), 0.96);
         float pupilDist = length(vec2(p.x * 1.35, p.y * 1.1));
-        float iris = smoothstep(0.32, 0.25, pupilDist) * inside * openAmount;
-        float core = smoothstep(0.14, 0.10, pupilDist) * inside * openAmount;
+        float iris = (1. - smoothstep(0.25, 0.32, pupilDist)) * inside * openAmount;
+        float core = (1. - smoothstep(0.10, 0.14, pupilDist)) * inside * openAmount;
         return clamp(rim * 0.95 + iris * 0.85 - core * 0.55, 0.0, 1.0);
       }
 
       void main() {
         vec2 wp = vWorldPos.xz;
         float t = uSteppedTime12;
-        vec3 baseCol = vec3(0.07, 0.11, 0.16);
+        vec2 wave = vec2(sin(wp.y * 16. + t * 1.7 + sin(wp.x * 4.)), cos(wp.x * 7. + t + sin(wp.y * 6.)));
+        vec3 surfaceNormal = normalize(vec3(wave.x * 0.064, 1., wave.y * 0.042));
+        vec3 ray = reflect(normalize(vWorldPos - cameraPosition), surfaceNormal);
+        float sheen = pow(1. - abs(ray.y), 3.);
+        vec3 baseCol = vec3(0.009, 0.021, 0.028) + vec3(0.047, 0.06, 0.066) * sheen;
+        vec3 reflected = vWorldPos + ray * (1.48 / max(ray.y, 0.07));
+        float streak = length((abs(reflected.xz - vec2(0., -26.35)) - vec2(5., 5.85)) * vec2(1.3, 0.58));
+        float sparks = exp(-streak * 1.74) + 0.19 * uStrength * exp(-length(reflected.xz - uLamp.xz));
+        baseCol += vec3(0.74, 0.39, 0.094) * sparks;
+        wp += 0.027 * wave + 0.19 * sin(wp.yx * 1.38 + 0.4 * t);
 
         vec2 cell = fract(wp * 0.24) - 0.5;
         float r = length(cell);
         float a = atan(cell.y, cell.x);
         float spiral = smoothstep(0.74, 0.94, sin(a * 2.0 + r * 26.0 - t * 2.2));
-        baseCol += vec3(0.08, 0.19, 0.22) * spiral * (1.0 - smoothstep(0.25, 0.48, r));
+        baseCol += vec3(0.023, 0.066, 0.071) * pow(spiral, 3.) * (1.0 - smoothstep(0.25, 0.48, r));
 
-        vec2 eyeGrid = fract(wp * 0.16 + vec2(0.35, 0.2)) - 0.5;
-        float eyeVal = luEyePattern(eyeGrid * 2.1, uEyeOpen * (1.0 - uSealed));
+        vec2 eyeGrid = fract(wp * vec2(0.16, 0.19) + vec2(0., 0.47)) - 0.5;
+        float eyeVal = luEyePattern(eyeGrid * vec2(3.4, 3.1), uEyeOpen * (1.0 - uSealed));
 
         vec3 turqDim = vec3(0.18, 0.55, 0.52);
         vec3 turqBright = vec3(0.38, 0.95, 0.88);
         vec3 sealGold = vec3(0.95, 0.74, 0.28);
 
-        vec3 col = baseCol + mix(turqDim, turqBright, uEyeOpen) * eyeVal * (0.55 + 1.35 * uEyeOpen);
+        vec3 col = baseCol + mix(turqDim, turqBright, uEyeOpen) * eyeVal * (0.16 + 0.87 * uEyeOpen) * (1. - uSealed);
 
         if (uSealed > 0.5) {
-          float ring = smoothstep(0.04, 0.0, abs(r - 0.34));
-          col += sealGold * ring * 0.65;
+          float ring = 1. - smoothstep(0.001, 0.012, abs(r - 0.34));
+          col += sealGold * ring * 0.28;
         }
 
         float glint = step(0.95, sin(wp.x * 3.1 + t * 1.4) * cos(wp.y * 2.7 - t * 1.1));
@@ -485,11 +508,11 @@ export function createTyndallBeamMaterial(globals: GlobalShaderUniforms, colorHe
       varying vec3 vViewDir;
 
       void main() {
-        float fresnel = pow(abs(dot(vNormalView, vViewDir)), 1.6);
-        float verticalFade = smoothstep(0.0, 0.22, vUv.y) * smoothstep(1.0, 0.20, vUv.y);
-        vec2 p = vec2(vUv.x * 18.0, vUv.y * 24.0 + uSteppedTime12 * 0.45);
-        float mote = step(0.955, fract(sin(dot(floor(p), vec2(12.9898, 78.233))) * 43758.5453));
-        float alpha = (fresnel * verticalFade * uOpacity) + mote * verticalFade * 0.28;
+        float chord = abs(dot(normalize(vNormalView), normalize(vViewDir)));
+        float verticalFade = smoothstep(0.0, 0.24, vUv.y) * (0.39 + vUv.y * 0.61);
+        float bars = smoothstep(0.12, 0.39, abs(sin(19. * cos(vUv.x * 6.28318))));
+        float penumbra = smoothstep(0.045, 0.52, chord);
+        float alpha = chord * penumbra * verticalFade * uOpacity * mix(0.39, 0.85, bars);
         gl_FragColor = vec4(uColor, alpha);
       }
     `,

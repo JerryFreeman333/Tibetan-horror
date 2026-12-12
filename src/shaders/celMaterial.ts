@@ -1,12 +1,11 @@
 import * as THREE from 'three';
 import { COLORS } from '../data/palette';
 
-/**
- * 升级版电影级明暗对比 GLSL Uniform 控制器：
- * 彻底告别 1998 平光方块房间——支持真实方向受光衰减、天花板纵深压暗、地面接触 AO、
- * 4 盏聚焦神龛/光束暖金点光、以及克制古朴的古格矿彩明度阶梯！
- */
 export interface GlobalShaderUniforms {
+  uSunDepth: { value: THREE.Texture | null };
+  uSunMatrix: { value: THREE.Matrix4 };
+  uShaftStart: { value: THREE.Vector3 };
+  uShaftEnd: { value: THREE.Vector3 };
   uTime: { value: number };
   uSteppedTime12: { value: number };
   uSteppedTime10: { value: number };
@@ -36,6 +35,10 @@ export interface GlobalShaderUniforms {
 
 export function createGlobalUniforms(): GlobalShaderUniforms {
   return {
+    uSunDepth: { value: null },
+    uSunMatrix: { value: new THREE.Matrix4() },
+    uShaftStart: { value: new THREE.Vector3() },
+    uShaftEnd: { value: new THREE.Vector3() },
     uTime: { value: 0 },
     uSteppedTime12: { value: 0 },
     uSteppedTime10: { value: 0 },
@@ -78,6 +81,17 @@ export function createGlobalUniforms(): GlobalShaderUniforms {
   };
 }
 
+export function lightRig(root: THREE.Group, globals: GlobalShaderUniforms, center: [number, number, number], extent: number,
+  source?: [number, number, number], target?: [number, number, number]) {
+  globals.uSunDepth.value = null;
+  globals.uSunMatrix.value.makeScale(0, 0, 0);
+  globals.uSunMatrix.value.setPosition(3, 3, 3);
+  globals.uShaftStart.value.set(...(source ?? [0, 0, 0] as const));
+  globals.uShaftEnd.value.set(...(target ?? [0, 0, 0] as const));
+  globals.uCeilingShadowStrength.value = 0;
+  if (extent > 0) root.userData.sunRig = { globals, center, extent };
+}
+
 export function setShrineLights(
   globals: GlobalShaderUniforms,
   lights: Array<{ pos: [number, number, number]; color?: string; intensity: number; radius?: number }>
@@ -96,6 +110,8 @@ export function setShrineLights(
 }
 
 export interface CelMaterialOptions {
+  vertexColors?: boolean;
+  weathering?: number;
   color?: THREE.Color | string;
   map?: THREE.Texture | null;
   muralMap?: THREE.Texture | null;
@@ -121,10 +137,20 @@ const CEL_VERTEX = /* glsl */ `
   varying vec3 vWorldPos;
   varying vec3 vNormalWorld;
   varying vec2 vUv;
+  varying vec3 vTint;
 
   void main() {
     vUv = uv * uUvScale;
     vec3 pos = position;
+    vTint = vec3(1.0);
+    #ifdef USE_COLOR
+      vTint = color.rgb;
+    #endif
+    vec3 localNormal = normal;
+    #ifdef USE_INSTANCING
+      pos = (instanceMatrix * vec4(pos, 1.0)).xyz;
+      localNormal = mat3(instanceMatrix) * localNormal;
+    #endif
 
     if (uWindStrength > 0.001) {
       float pinFactor = clamp(1.0 - uv.y, 0.0, 1.0);
@@ -137,12 +163,19 @@ const CEL_VERTEX = /* glsl */ `
 
     vec4 worldPosition = modelMatrix * vec4(pos, 1.0);
     vWorldPos = worldPosition.xyz;
-    vNormalWorld = normalize(mat3(modelMatrix) * normal);
+    vNormalWorld = normalize((vec4(normalMatrix * localNormal, 0.0) * viewMatrix).xyz);
     gl_Position = projectionMatrix * viewMatrix * worldPosition;
   }
 `;
 
 const CEL_FRAGMENT = /* glsl */ `
+  uniform sampler2D uSunDepth;
+  uniform mat4 uSunMatrix;
+  uniform vec3 uShaftStart;
+  uniform vec3 uShaftEnd;
+  uniform float uWeathering;
+  uniform float uWindStrength;
+  varying vec3 vTint;
   uniform float uTime;
   uniform float uBloodOxygen;
   uniform float uAvidyaThreat;
@@ -211,29 +244,91 @@ const CEL_FRAGMENT = /* glsl */ `
     );
   }
 
+  float sunlight(vec3 normalDir) {
+    vec3 clip = (uSunMatrix * vec4(vWorldPos + normalDir * 0.022, 1.0)).xyz;
+    if (max(max(abs(clip.x), abs(clip.y)), abs(clip.z)) > 0.998) return 1.;
+    vec3 coord = clip * 0.5 + 0.5;
+    float visible = 0.;
+    for (int corner = 0; corner < 4; corner++) {
+      vec2 offset = (vec2(corner % 2, corner / 2) - 0.5) / 1536.;
+      visible += step(coord.z - 0.00036, texture2D(uSunDepth, coord.xy + offset).r);
+    }
+    return 0.25 * visible;
+  }
+
+  float pigmentBand(float energy) {
+    float penumbra = 0.016 + min(fwidth(energy), 0.05);
+    return 0.37 * energy + 0.29 * smoothstep(0.12 - penumbra, 0.12 + penumbra, energy)
+      + 0.34 * smoothstep(0.53 - penumbra, 0.53 + penumbra, energy);
+  }
+
+  float pool(vec3 delta, vec3 normalDir, float radius) {
+    float dist = length(delta);
+    float facing = max(0., dot(normalDir, delta / max(0.001, dist)));
+    float reach = max(0., 1. - dist * dist / (radius * radius));
+    return (0.09 + 0.91 * facing) * reach * reach / (1. + 0.29 * dist * dist);
+  }
+
   void main() {
-    vec4 texSample = uHasMap > 0.5 ? texture2D(uMap, vUv) : vec4(1.0);
+    vec3 normalDir = normalize(vNormalWorld) * (gl_FrontFacing ? 1. : -1.);
+    float grime = noise3D(vWorldPos * 0.69) * 0.7 + noise3D(vWorldPos * 2.9) * 0.3;
+    float brush = noise3D(vWorldPos * uBrushScale * vec3(4., 11., 3.));
+    vec3 N = normalize(normalDir + (brush - 0.5) * vec3(0.077, 0.04, -0.093));
+    vec4 texSample = vec4(1.);
+    if (uWeathering > 0.5 && uWeathering < 4.5) {
+      vec3 coords = (vWorldPos + (grime - 0.5) * vec3(0.39, 0.13, 0.36));
+      vec3 weights = pow(abs(normalDir), vec3(5.));
+      weights /= dot(weights, vec3(1.));
+      float tile = uWeathering == 2. ? 12. : 5.9;
+      coords /= tile;
+      vec3 pigment = texture2D(uMap, coords.zy).rgb * weights.x + texture2D(uMap, coords.xz).rgb * weights.y
+                   + texture2D(uMap, coords.xy).rgb * weights.z;
+      float value = dot(pigment, vec3(0.24, 0.62, 0.14));
+      float opacity = uWeathering == 3. ? 0.21 + 0.59 * smoothstep(0.51, 0.66, grime) : (uWeathering == 1. ? 0.46 : 0.78);
+      texSample.rgb = mix(vec3(1.), vec3(value * 1.96) + pigment * 0.23, opacity);
+      if (uWeathering == 3. || uWeathering == 1.) {
+        float erosion = grime + 0.16 * (brush - 0.5) + 0.1 * (value - 0.5);
+        float flake = smoothstep(0.61, 0.65, erosion);
+        float lip = flake * (1. - smoothstep(0.65, 0.686, erosion));
+        texSample.rgb *= mix(vec3(1.), vec3(0.79, 0.69, 0.59), flake) * (1. - lip * 0.18);
+      }
+    } else if (uHasMap > 0.5) {
+      texSample = texture2D(uMap, vUv);
+    } else if (uWeathering == 5.) {
+      float grain = sin(dot(vWorldPos, vec3(29., 92., 17.)) + 18. * grime + 3. * brush);
+      texSample.rgb *= 0.88 + 0.12 * grain;
+    } else if (uWeathering == 6.) {
+      float scour = noise3D(vWorldPos * vec3(0.69, 1., 5.7) + grime * 3.5);
+      texSample.rgb = mix(vec3(0.58, 0.61, 0.71), vec3(1.14), smoothstep(0.24, 0.68, 0.58 * grime + 0.42 * scour));
+    }
     if (uAlphaTest > 0.0 && texSample.a < uAlphaTest) discard;
 
-    vec3 albedo = uBaseColor * texSample.rgb;
-
-    // Large-scale plaster weathering & grime variation so tiled walls NEVER look repetitive!
-    float macroGrime = noise3D(vWorldPos * 0.34) * 0.65 + noise3D(vWorldPos * 0.92) * 0.35;
-    albedo *= mix(0.76, 1.08, macroGrime);
-
-    float brush = noise3D(vWorldPos * uBrushScale) * 0.6 + noise3D(vWorldPos * uBrushScale * 2.8) * 0.4;
-    vec3 N = normalize(vNormalWorld + vec3(brush - 0.5, (brush - 0.5) * 0.4, 0.5 - brush) * 0.09);
+    vec3 albedo = uBaseColor * vTint * texSample.rgb;
+    if (uWindStrength > 0.) {
+      vec2 center = (vUv - vec2(0.5, 0.52)) * vec2(1., 1.32);
+      float radius = length(center);
+      float angle = atan(center.y, center.x);
+      float feather = max(0.009, fwidth(radius));
+      float line = min(abs(radius - 0.23), abs(radius - 0.17));
+      line = min(line, max(radius - 0.165, abs(sin(angle * 4.)) * radius));
+      line = min(line, abs(max(abs(center.x), abs(center.y) * 0.79) - 0.426));
+      float printMask = (1. - smoothstep(0., feather, line)) * (1. - smoothstep(0.024, 0.071, feather));
+      albedo *= 1. - printMask * (0.48 + 0.4 * brush);
+    }
+    float wear = smoothstep(0.25, 0.68, grime + brush * 0.16);
+    albedo *= mix(vec3(0.58, 0.57, 0.62), vec3(1.11, 1.09, 1.04), wear);
+    albedo *= 0.94 + 0.12 * brush;
 
     // Damaru world-space spherical mural dissolve
     float dissolveRim = 0.0;
     float muralBlend = uMuralReveal;
-    float hypoxiaCritical = smoothstep(46.0, 29.0, uBloodOxygen);
+    float hypoxiaCritical = 1. - smoothstep(29.0, 46.0, uBloodOxygen);
 
     if (uWaveIntensity > 0.01) {
       float dist = length(vWorldPos - uWaveOrigin);
       float noisyDist = dist + (brush - 0.5) * 1.4;
       float insideWave = 1.0 - smoothstep(uWaveRadius - 0.9, uWaveRadius, noisyDist);
-      float ringEdge = exp(-pow((noisyDist - uWaveRadius) * 2.2, 2.0)) * uWaveIntensity;
+      float ringEdge = exp(-pow(abs(noisyDist - uWaveRadius) * 2.2, 2.0)) * uWaveIntensity;
       dissolveRim = ringEdge;
       if (uHasMuralMap > 0.5) {
         muralBlend = clamp(max(muralBlend, insideWave * uWaveIntensity * (0.45 + 0.55 * hypoxiaCritical)), 0.0, 1.0);
@@ -243,77 +338,51 @@ const CEL_FRAGMENT = /* glsl */ `
     if (uHasMuralMap > 0.5 && muralBlend > 0.01) {
       vec3 muralCol = texture2D(uMuralMap, vUv).rgb;
       float edgeGlow = smoothstep(0.04, 0.28, muralBlend) * (1.0 - smoothstep(0.72, 0.98, muralBlend)) * uWaveIntensity;
-      albedo = mix(albedo, muralCol, muralBlend);
+      float peel = smoothstep(0.31, 0.39, muralBlend + 0.81 * (grime - 0.41) + 0.09 * (brush - 0.5));
+      albedo = mix(albedo, muralCol, peel);
       dissolveRim = max(dissolveRim, edgeGlow * 1.15);
     }
 
-    // === DRAMATIC CHIAROSCURO 3-STEP LIGHTING (Real N·L, NEVER flat full-bright box room!) ===
-    float rawNdl = max(dot(N, normalize(uKeyLightDir)), 0.0);
-    float keyBand = smoothstep(0.08, 0.16, rawNdl) * 0.52 + smoothstep(0.52, 0.62, rawNdl) * 0.48;
-
-    // Player Handheld Butter Lamp (Focused warm pool — falls off dramatically into shadow beyond 6.5m!)
-    vec3 toLamp = uLampPos - vWorldPos;
-    float lampDist = length(toLamp);
-    vec3 Llamp = toLamp / max(lampDist, 0.001);
-    float lampRange = clamp(1.0 - lampDist / 9.5, 0.0, 1.0);
-    float lampAtten = uLampIntensity * lampRange * lampRange / (1.0 + 0.22 * lampDist);
-    float lampFacing = max(dot(N, Llamp), 0.12);
-    float lampLit = lampFacing * lampAtten;
-    float lampBand = smoothstep(0.03, 0.12, lampLit) * 0.45 + smoothstep(0.20, 0.42, lampLit) * 0.65;
-
-    // 4 Focused World Shrine / Altar / Sunbeam Pools (with genuine radius falloff!)
-    vec3 shrineLightAccum = vec3(0.0);
-    for (int i = 0; i < 4; i++) {
-      float sint = uShrineLightInt[i];
-      if (sint > 0.005) {
-        vec3 toS = uShrineLightPos[i] - vWorldPos;
-        float sd = length(toS);
-        float sr = clamp(1.0 - sd / max(1.0, uShrineLightRadius[i]), 0.0, 1.0);
-        float sa = sint * sr * sr / (1.0 + 0.14 * sd);
-        float sf = max(dot(N, toS / max(sd, 0.001)), 0.16) * sa;
-        float sb = smoothstep(0.03, 0.14, sf) * 0.48 + smoothstep(0.22, 0.48, sf) * 0.62;
-        shrineLightAccum += uShrineLightCol[i] * sb;
-      }
+    float ceiling = smoothstep(uCeilingShadowY - 2.2, uCeilingShadowY + 0.75, vWorldPos.y) * uCeilingShadowStrength;
+    float contact = (1. - smoothstep(0., 0.45, vWorldPos.y)) * (1. - abs(N.y)) * uGroundAO;
+    vec3 viewDir = normalize(cameraPosition - vWorldPos);
+    float visibility = sunlight(N);
+    float directional = pigmentBand(max(0., dot(N, uKeyLightDir)));
+    float key = uKeyLightIntensity * directional * mix(0.09, 1., visibility);
+    vec3 light = (uAmbientColor + vec3(0.049, 0.051, 0.064) + key * uKeyLightColor) * (1. - ceiling * 0.89);
+    vec3 hand = uLampPos - vWorldPos;
+    float lamp = pool(hand, N, 6.7) * uLampIntensity;
+    light += mix(uLampColor, vec3(1., 0.75, 0.49), 0.57) * (lamp * 0.91 + 0.22 * pigmentBand(lamp));
+    float spec = pow(max(dot(N, normalize(uKeyLightDir + viewDir)), 0.), 40.) * key;
+    spec = max(spec, pow(max(dot(N, normalize(normalize(hand) + viewDir)), 0.), 24.) * lamp);
+    for (int index = 0; index < 4; index++) {
+      if (uShrineLightInt[index] < 0.01) continue;
+      vec3 delta = uShrineLightPos[index] - vWorldPos;
+      float lit = pool(delta, N, uShrineLightRadius[index]) * uShrineLightInt[index];
+      light += uShrineLightCol[index] * (1.18 * lit + 0.33 * pigmentBand(lit));
+      if (uSpecularBlob > 0.) spec = max(spec, pow(max(0., dot(N, normalize(normalize(delta) + viewDir))), 24.) * lit);
     }
-
-    // Dramatic vertical shadow falloff (Indoors: rafters & upper recesses sink into deep mysterious gloom!)
-    float ceilDark = smoothstep(uCeilingShadowY - 2.6, uCeilingShadowY + 0.4, vWorldPos.y) * uCeilingShadowStrength * (1.0 - uDaylightMode);
-    // Subtle grounding contact shadow along floor junction (y < 0.45) on vertical surfaces
-    float wallMask = 1.0 - abs(vNormalWorld.y);
-    float floorContactAO = (1.0 - smoothstep(0.0, 0.55, vWorldPos.y)) * wallMask * uGroundAO;
-
-    vec3 litDiffuse = uAmbientColor * (1.0 - ceilDark * 0.55)
-                    + uKeyLightColor * uKeyLightIntensity * keyBand * (1.0 - ceilDark * 0.6)
-                    + uLampColor * lampBand * 0.92
-                    + shrineLightAccum * 0.95;
-
-    float lightEnergy = dot(litDiffuse, vec3(0.3, 0.59, 0.11));
-
-    // Velvety hue-shifted shadow tone (Deep oxidized indigo / smoked charcoal — NEVER muddy flat brown!)
-    vec3 deepShadow = mix(albedo * 0.14, uShadowTint * 0.24, 0.55);
-    vec3 col = mix(deepShadow, albedo * litDiffuse, smoothstep(0.06, 0.48, lightEnergy));
-    col *= (1.0 - floorContactAO * 0.42);
-    col *= (1.0 - ceilDark * 0.48);
-
-    // Subtle hand-inked cross-hatching in mid-to-deep shadows
-    float shadowMask = 1.0 - smoothstep(0.14, 0.48, lightEnergy);
-    vec2 hatchCoord = (vWorldPos.xz + vWorldPos.xy) * 16.0;
-    float hatchLine = smoothstep(0.70, 0.86, sin(hatchCoord.x + hatchCoord.y));
-    col *= (1.0 - hatchLine * shadowMask * 0.22);
-
-    // Sharp hand-painted Specular Blob (Brass / Bronze / Gold only)
-    if (uSpecularBlob > 0.01) {
-      vec3 V = normalize(cameraPosition - vWorldPos);
-      vec3 H1 = normalize(normalize(uKeyLightDir) + V);
-      vec3 H2 = normalize(Llamp + V);
-      float spec = max(pow(max(dot(N, H1), 0.0), 32.0) * uKeyLightIntensity,
-                       pow(max(dot(N, H2), 0.0), 24.0) * lampAtten);
-      col += vec3(1.0, 0.86, 0.48) * step(0.48, spec) * uSpecularBlob;
+    if (uShaftStart.y > 0.) {
+      vec3 axis = uShaftEnd - uShaftStart;
+      float along = dot(vWorldPos - uShaftStart, axis) / dot(axis, axis);
+      vec3 offset = vWorldPos - (uShaftStart + axis * along);
+      float width = mix(0.74, 1.62, clamp(along, 0., 1.));
+      float cut = 1. - smoothstep(0.8, 1.04, length(offset) / width);
+      float bars = smoothstep(0.07, 0.18, abs(fract(dot(offset, vec3(0.9, 0., -0.46)) * 3.4) - 0.5));
+      light += vec3(2.21, 1.87, 1.28) * cut * (0.45 + 0.55 * bars) * directional * visibility;
     }
+    float energy = dot(light, vec3(0.29, 0.58, 0.13));
+    float shade = 1. - smoothstep(0.04, 0.39, energy);
+    vec3 col = albedo * light + uShadowTint * shade * 0.19;
+    float hatch = dot(vWorldPos, vec3(47., 61., -38.)) + brush * 3.;
+    float stroke = smoothstep(0.82, 0.98, sin(hatch)) * (1. - smoothstep(1., 3., fwidth(hatch)));
+    col *= (1. - contact * 0.53) * (1. - stroke * shade * 0.23);
+    float rim = pow(1. - clamp(dot(N, viewDir), 0., 1.), 3.) * min(energy, 1.0);
+    col += vec3(1., 0.78, 0.42) * (smoothstep(0.086, 0.21, spec) + rim * 0.51) * uSpecularBlob;
+    if (uHasMuralMap > 0.5) col += albedo * (0.24 + 0.21 * muralBlend);
 
-    // Black Thangka Collapse (Critical Hypoxia 45%-25% — Panel 2!)
     float mineralPop = clamp(uPreservePop + muralBlend * 1.15, 0.0, 1.0);
-    vec3 thangkaCharcoal = mix(vec3(0.055, 0.048, 0.054), col * vec3(1.22, 1.08, 1.12), mineralPop);
+    vec3 thangkaCharcoal = mix(vec3(0.006, 0.005, 0.008) + col * 0.033, col * vec3(1.22, 1.08, 1.12), mineralPop);
     col = mix(col, thangkaCharcoal, hypoxiaCritical * (1.0 - uDaylightMode * 0.72) * 0.94);
 
     // Damaru golden-cinnabar ripple frontier
@@ -347,11 +416,17 @@ export function createCelMaterial(
   const dummyTex = getWhiteTexture();
 
   return new THREE.ShaderMaterial({
+    vertexColors: opts.vertexColors ?? false,
     vertexShader: CEL_VERTEX,
     fragmentShader: CEL_FRAGMENT,
     side: opts.doubleSided ? THREE.DoubleSide : THREE.FrontSide,
     transparent: opts.transparent ?? false,
     uniforms: {
+      uSunDepth: globals.uSunDepth,
+      uSunMatrix: globals.uSunMatrix,
+      uShaftStart: globals.uShaftStart,
+      uShaftEnd: globals.uShaftEnd,
+      uWeathering: { value: opts.weathering ?? 0 },
       uTime: globals.uTime,
       uSteppedTime12: globals.uSteppedTime12,
       uBloodOxygen: globals.uBloodOxygen,

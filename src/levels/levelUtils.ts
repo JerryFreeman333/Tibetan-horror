@@ -1,499 +1,267 @@
 import * as THREE from 'three';
-import { GlobalShaderUniforms, createCelMaterial } from '../shaders/celMaterial';
-import {
-  createIllustratedSpriteMaterial,
-  createLiveFlameMaterial,
-  createSkyDomeMaterial,
-} from '../shaders/talismanShaders';
-import { ArtAssetKey, loadArtTexture } from '../textures/assetLibrary';
-import { PALETTE } from '../data/palette';
 import { AABBCollider, LevelContext } from '../data/types';
+import { GlobalShaderUniforms, createCelMaterial } from '../shaders/celMaterial';
+import { createIllustratedSpriteMaterial, createLiveFlameMaterial, createSkyDomeMaterial } from '../shaders/talismanShaders';
+import { loadArtTexture } from '../textures/assetLibrary';
+import {
+  Point, Scenery, blue, collider, gold, ivory, ochre, paintedRail, plasterWall, portalFrame,
+  randomAt, red, rockFace, stone, surface, tau, walnut,
+} from './sceneArchitecture';
 
-export function addSolidBox(
-  parent: THREE.Object3D,
-  ctx: LevelContext | null,
-  globals: GlobalShaderUniforms,
-  x: number,
-  y: number,
-  z: number,
-  w: number,
-  h: number,
-  d: number,
-  color: string = '#FFFFFF',
-  opts: {
-    texKey?: ArtAssetKey;
-    timber?: boolean;
-    textured?: boolean;
-    repeat?: number;
-    uvScale?: [number, number];
-    preservePop?: number;
-    noCollider?: boolean;
-    colliderId?: string;
-  } = {}
-): { mesh: THREE.Mesh; collider?: AABBCollider } {
-  let map: THREE.Texture | null = null;
-  let uvScale = opts.uvScale;
+const { PI, sin, cos } = Math;
 
-  if (opts.texKey) {
-    map = loadArtTexture(opts.texKey, 1, 1);
-    if (!uvScale) {
-      const span = Math.max(w, d);
-      uvScale = [Math.max(1, Math.round(span / 3.2)), Math.max(1, Math.round(h / 3.2))];
-    }
-  } else if (opts.timber) {
-    map = loadArtTexture('timber_painted', 1, 1);
-    uvScale = uvScale ?? [1, 1];
-  } else if (opts.textured !== false) {
-    map = loadArtTexture('wall_ochre', 1, 1);
-    if (!uvScale) {
-      const span = Math.max(w, d);
-      uvScale = [Math.max(1, Math.round(span / 3.6)), Math.max(1, Math.round(h / 3.4))];
+export function buildCarvedTibetanColumn(parent: Scenery, ctx: LevelContext | null, east: number, base: number,
+  south: number, height: number, radius = 0.42) {
+  const column = parent.at(east, base, south);
+  if (ctx) collider(ctx, east, base + height / 2, south, radius * 2.1, height, radius * 2.1);
+  const unit = radius / 0.42;
+  column.scale.setScalar(unit);
+  const top = height / unit;
+  column.slab(0, 0.086, 0, 1.075, 0.18, 1.075, ochre, 'rock', 0.041);
+  column.slab(0, 0.237, 0, 0.966, 0.155, 0.966, stone, 'rock', 0.034);
+  column.turned(0, 0.297, 0, [[0.47, 0], [0.46, 0.082], [0.404, 0.13], [0.456, 0.21]], '#997350', 'rock', 8);
+  const post = column.at(0, 0, 0);
+  if (height > 5) post.scale.set(0.81, 1, 0.81);
+  post.slab(0, (top - 0.42) / 2, 0, 0.715, top - 1.25, 0.715, '#872D24', 'wood', 0.034);
+  for (let face = 0; face < 4; face++) {
+    const panel = post.at(0, 0, 0, face * PI / 2);
+    const shaft = panel.slab(0, (top - 0.416) / 2, 0.355, 0.571, top - 1.4, 0.024, '#FFE3C7', 'paint');
+    const uv = shaft.geometry.getAttribute('uv');
+    for (let index = 0; index < uv.count; index++) uv.setX(index, 0.155 + uv.getX(index) * 0.205);
+    for (const sign of [-1, 1]) panel.slab(sign * 0.313, top / 2 - 0.2, 0.36, 0.052, top - 1.32, 0.041, '#60251F');
+    for (let petal = -2; petal <= 2; petal++) {
+      const length = 0.27 - Math.abs(petal) * 0.043;
+      panel.orb(petal * 0.13, top - 1.21, 0.374, 0.081, length, 0.032, gold, 'gilt').rotation.z = -petal * 0.24;
+      panel.orb(petal * 0.13, top - 1.21, 0.4, 0.045, length * 0.68, 0.013, red).rotation.z = -petal * 0.24;
     }
   }
-
-  const tint = map && color === PALETTE.zadaOchre ? '#F2DFC6'
-             : map && color === PALETTE.realgarEarth ? '#DFC29E'
-             : map && color === PALETTE.deepEarth ? '#BA9776'
-             : color;
-
-  const mat = createCelMaterial(globals, {
-    color: tint,
-    map,
-    uvScale,
-    preserveColorInThangka: opts.preservePop ?? 0.0,
-  });
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-  mesh.position.set(x, y, z);
-  parent.add(mesh);
-
-  let collider: AABBCollider | undefined;
-  if (ctx && !opts.noCollider) {
-    collider = {
-      id: opts.colliderId,
-      minX: x - w / 2,
-      maxX: x + w / 2,
-      minY: y - h / 2,
-      maxY: y + h / 2,
-      minZ: z - d / 2,
-      maxZ: z + d / 2,
-      enabled: true,
-    };
-    ctx.addCollider(collider);
-  }
-  return { mesh, collider };
+  for (const [rise, span, thickness, tone] of [
+    [0.49, 0.788, 0.095, blue], [0.565, 0.76, 0.038, gold], [top - 1.02, 0.79, 0.09, gold],
+    [top - 0.9, 0.87, 0.17, blue], [top - 0.743, 0.956, 0.14, red],
+    [top - 0.592, 1.16, 0.17, walnut], [top - 0.39, 1.57, 0.24, red],
+  ] as const) column.slab(0, rise, 0, span, thickness, Math.min(span, 1.08), tone);
+  paintedRail(column, 0, top - 0.162, 0, 1.97, 0.258, 1.14);
+  return column;
 }
 
-/**
- * 精致藏式彩绘木柱 + 莲花石础 + 斗拱雀替柱头 (参考 01_中层_红庙壁画殿.png)
- */
-export function buildCarvedTibetanColumn(
-  parent: THREE.Object3D,
-  ctx: LevelContext | null,
-  globals: GlobalShaderUniforms,
-  x: number,
-  baseY: number,
-  z: number,
-  height: number,
-  radius = 0.42
-): THREE.Group {
-  const g = new THREE.Group();
-  g.position.set(x, baseY, z);
-
-  // Carved stone plinth
-  const plinth = new THREE.Mesh(
-    new THREE.BoxGeometry(radius * 2.5, 0.36, radius * 2.5),
-    createCelMaterial(globals, { map: loadArtTexture('floor_flagstone'), color: '#CBB698', uvScale: [1, 1] })
-  );
-  plinth.position.y = 0.18;
-  g.add(plinth);
-
-  // Painted cinnabar/indigo/gold timber shaft
-  const shaft = new THREE.Mesh(
-    new THREE.BoxGeometry(radius * 1.9, height - 0.9, radius * 1.9),
-    createCelMaterial(globals, {
-      map: loadArtTexture('timber_painted'),
-      color: '#FFFFFF',
-      preserveColorInThangka: 0.92,
-    })
-  );
-  shaft.position.y = 0.36 + (height - 0.9) / 2;
-  g.add(shaft);
-
-  // Tiered Tibetan corbel bracket capital (斗拱)
-  const capMat = createCelMaterial(globals, {
-    map: loadArtTexture('timber_painted'),
-    color: '#FFE6C4',
-    preserveColorInThangka: 1.0,
-  });
-  const cap1 = new THREE.Mesh(new THREE.BoxGeometry(radius * 2.8, 0.28, radius * 2.2), capMat);
-  cap1.position.y = height - 0.42;
-  const cap2 = new THREE.Mesh(new THREE.BoxGeometry(radius * 3.8, 0.28, radius * 2.4), capMat);
-  cap2.position.y = height - 0.16;
-  g.add(cap1, cap2);
-
-  parent.add(g);
-  if (ctx) {
-    ctx.addCollider({
-      minX: x - radius * 1.05,
-      maxX: x + radius * 1.05,
-      minY: baseY,
-      maxY: baseY + height,
-      minZ: z - radius * 1.05,
-      maxZ: z + radius * 1.05,
-      enabled: true,
-    });
-  }
-  return g;
-}
-
-/**
- * 藏式密梁藻井木椽天花 (Exposed Wooden Rafters & Joists — Matches 01_TA & 01_红庙)
- */
-export function buildCofferedCeiling(
-  parent: THREE.Object3D,
-  globals: GlobalShaderUniforms,
-  cx: number,
-  y: number,
-  cz: number,
-  width: number,
-  depth: number,
-  beamCount = 6
-): void {
-  const beamMat = createCelMaterial(globals, {
-    map: loadArtTexture('timber_painted'),
-    color: '#9F7C5D',
-    uvScale: [2, 1],
-    preserveColorInThangka: 0.35,
-  });
-  for (let i = 0; i < beamCount; i++) {
-    const t = beamCount > 1 ? i / (beamCount - 1) - 0.5 : 0;
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(width, 0.32, 0.34), beamMat);
-    beam.position.set(cx, y - 0.16, cz + t * (depth - 1.2));
-    parent.add(beam);
+export function buildCofferedCeiling(parent: Scenery, east: number, up: number, south: number,
+  width: number, depth: number, bays: number, vault = 0) {
+  const ceiling = parent.at(east, up, south);
+  const rows = Math.max(2, Math.round(bays * depth / width));
+  const span = width / bays, length = depth / rows;
+  for (let col = 0; col < bays; col++) {
+    const side = (col + 0.5) * span - width / 2;
+    const tier = vault * Math.floor(3 * Math.min(1, (1 - Math.abs(side) * 2 / width))) / 2;
+    const joist = ceiling.at(side, tier, 0);
+    joist.slab(-span / 2, -0.05, 0, 0.16, 0.44 + vault, depth, '#402D26');
+    for (let row = 0; row < rows; row++) {
+      const along = (row + 0.5) * length - depth / 2;
+      joist.slab(0, 0.105, along, span + 0.01, 0.15, length + 0.01, '#58382A');
+      joist.slab(0, -0.088, along - length / 2, span, 0.25, 0.18, walnut);
+      for (const sign of [-1, 1]) {
+        joist.slab(sign * span * 0.39, -0.02, along, 0.065, 0.116, length, '#896044');
+        joist.slab(0, -0.018, along + sign * length * 0.39, span * 0.78, 0.11, 0.064, '#896044');
+      }
+      if (col > 0 && col < bays - 1 && row % 2 === 0) {
+        joist.slab(0, 0.005, along, span * 0.52, 0.06, length * 0.52, '#C3A27D', 'paint').rotation.y = PI / 4;
+      }
+    }
   }
 }
 
-/**
- * 1.15m 藏式雕刻矮门 + 朱红雀替斗拱门楣 (ENV-02 — 还原 02_底层_干尸洞与藏式矮门.png)
- */
-export function buildTibetanLowDoor(
-  parent: THREE.Object3D,
-  ctx: LevelContext,
-  globals: GlobalShaderUniforms,
-  cx: number,
-  cy: number,
-  cz: number,
-  wallAxis: 'X' | 'Z',
-  wallSpan: number,
-  wallHeight: number
-): {
-  doorGroup: THREE.Group;
-  lintelPos: THREE.Vector3;
-  socketMesh: THREE.Mesh;
-} {
-  const g = new THREE.Group();
-  parent.add(g);
-
-  const doorW = 1.32;
-  const doorH = 1.15;
-  const thick = 0.52;
-  const sideW = Math.max(0.4, (wallSpan - doorW) / 2);
-
-  const timberMat = createCelMaterial(globals, {
-    map: loadArtTexture('timber_painted'),
-    color: '#F2C6B0',
-    preserveColorInThangka: 0.95,
-  });
-  const corbelMat = createCelMaterial(globals, {
-    color: PALETTE.gugeCinnabar,
-    emissiveColor: PALETTE.butterGold,
-    emissiveIntensity: 0.08,
-    preserveColorInThangka: 1.0,
-  });
-
-  if (wallAxis === 'X') {
-    addSolidBox(g, ctx, globals, cx - doorW / 2 - sideW / 2, cy + wallHeight / 2, cz, sideW, wallHeight, thick, PALETTE.realgarEarth);
-    addSolidBox(g, ctx, globals, cx + doorW / 2 + sideW / 2, cy + wallHeight / 2, cz, sideW, wallHeight, thick, PALETTE.realgarEarth);
-    const upperH = wallHeight - doorH;
-    const { collider } = addSolidBox(g, ctx, globals, cx, cy + doorH + upperH / 2, cz, doorW + 0.1, upperH, thick, PALETTE.realgarEarth);
-    if (collider) collider.isLowDoorHeader = true;
-
-    // Ornate double-tier cinnabar Tibetan lintel + side carved posts + corner brackets!
-    const lintel = new THREE.Mesh(new THREE.BoxGeometry(doorW + 0.72, 0.28, thick + 0.18), timberMat);
-    lintel.position.set(cx, cy + doorH + 0.14, cz);
-    const lintelTop = new THREE.Mesh(new THREE.BoxGeometry(doorW + 0.98, 0.18, thick + 0.26), corbelMat);
-    lintelTop.position.set(cx, cy + doorH + 0.34, cz);
-    const postL = new THREE.Mesh(new THREE.BoxGeometry(0.24, doorH + 0.1, thick + 0.14), timberMat);
-    postL.position.set(cx - doorW / 2 - 0.12, cy + doorH / 2, cz);
-    const postR = new THREE.Mesh(new THREE.BoxGeometry(0.24, doorH + 0.1, thick + 0.14), timberMat);
-    postR.position.set(cx + doorW / 2 + 0.12, cy + doorH / 2, cz);
-    // Decorative Tibetan corner corbels inside top corners
-    const brL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, thick + 0.16), corbelMat);
-    brL.position.set(cx - doorW / 2 + 0.12, cy + doorH - 0.06, cz);
-    const brR = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, thick + 0.16), corbelMat);
-    brR.position.set(cx + doorW / 2 - 0.12, cy + doorH - 0.06, cz);
-    g.add(lintel, lintelTop, postL, postR, brL, brR);
-  } else {
-    addSolidBox(g, ctx, globals, cx, cy + wallHeight / 2, cz - doorW / 2 - sideW / 2, thick, wallHeight, sideW, PALETTE.realgarEarth);
-    addSolidBox(g, ctx, globals, cx, cy + wallHeight / 2, cz + doorW / 2 + sideW / 2, thick, wallHeight, sideW, PALETTE.realgarEarth);
-    const upperH = wallHeight - doorH;
-    const { collider } = addSolidBox(g, ctx, globals, cx, cy + doorH + upperH / 2, cz, thick, upperH, doorW + 0.1, PALETTE.realgarEarth);
-    if (collider) collider.isLowDoorHeader = true;
-
-    const lintel = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.18, 0.28, doorW + 0.72), timberMat);
-    lintel.position.set(cx, cy + doorH + 0.14, cz);
-    const lintelTop = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.26, 0.18, doorW + 0.98), corbelMat);
-    lintelTop.position.set(cx, cy + doorH + 0.34, cz);
-    const postL = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.14, doorH + 0.1, 0.24), timberMat);
-    postL.position.set(cx, cy + doorH / 2, cz - doorW / 2 - 0.12);
-    const postR = new THREE.Mesh(new THREE.BoxGeometry(thick + 0.14, doorH + 0.1, 0.24), timberMat);
-    postR.position.set(cx, cy + doorH / 2, cz + doorW / 2 + 0.12);
-    g.add(lintel, lintelTop, postL, postR);
+export function buildTibetanLowDoor(parent: Scenery, ctx: LevelContext, globals: GlobalShaderUniforms,
+  east: number, base: number, south: number, axis: 'X' | 'Z', width: number, height: number) {
+  const alongX = axis === 'X', frame = parent.at(east, base, south, alongX ? 0 : PI / 2);
+  const sideWidth = (width - 1.32) / 2;
+  for (const sign of [-1, 1]) {
+    const offset = sign * (sideWidth / 2 + 0.66);
+    collider(ctx, east + (alongX ? offset : 0), base + height / 2, south + (alongX ? 0 : offset),
+      alongX ? sideWidth : 0.52, height, alongX ? 0.52 : sideWidth);
+    for (const face of [-1, 1]) {
+      const yaw = face < 0 ? PI : 0;
+      if (alongX) {
+        const wall = rockFace(frame, offset, face * 0.15, sideWidth, height + 1.9, yaw, sign + face * 7);
+        if (sign < 0) wall.scale.z = 0.34;
+      } else plasterWall(frame, offset, face * 0.25, yaw, sideWidth, height, '#C4A47D');
+    }
   }
-
-  const socketMat = createCelMaterial(globals, {
-    color: PALETTE.butterGold,
-    emissiveColor: PALETTE.butterGold,
-    emissiveIntensity: 0.45,
-    specularBlob: 0.9,
-    preserveColorInThangka: 1.0,
-  });
-  const socketMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), socketMat);
-  socketMesh.position.set(
-    wallAxis === 'X' ? cx : cx + 0.32,
-    cy + doorH + 0.14,
-    wallAxis === 'X' ? cz + 0.32 : cz
-  );
-  g.add(socketMesh);
-
-  return {
-    doorGroup: g,
-    lintelPos: new THREE.Vector3(cx, cy + doorH, cz),
-    socketMesh,
-  };
+  const header: AABBCollider = collider(ctx, east, base + (1.15 + height) / 2, south,
+    alongX ? 1.42 : 0.52, height - 1.15, alongX ? 0.52 : 1.42);
+  header.isLowDoorHeader = true;
+  frame.slab(0, (height + 1.15) / 2, 0, 1.44, height - 1.15, 0.45, ochre, 'rock', 0.035);
+  if (alongX) {
+    rockFace(frame, 0, -0.08, 2.74, 4.7, 0, 7).position.y = 2.72;
+    for (let index = -2; index <= 2; index++) {
+      frame.rock(index * 0.88, index < 0 ? 4.44 : 3.8, 0, 1.16, index < 0 ? 1.83 : 2.07, 0.68, 8 + index, ochre, 1);
+    }
+    frame.slab(-1.65, 1.48, 0.17, 1.51, 1.5, 0.15, stone, 'rock', 0.073);
+  }
+  portalFrame(frame, 1.32, 1.15, true);
+  const socketMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.106), createCelMaterial(globals, {
+    color: gold, emissiveColor: gold, emissiveIntensity: 0.46, preserveColorInThangka: 1, specularBlob: 0.9,
+  }));
+  socketMesh.position.set(0, 1.29, 0.565);
+  frame.add(socketMesh);
+  return { socketMesh };
 }
 
-/**
- * 全景手绘天空穹顶 (Seamless Sky Dome — Zero normal outline!)
- */
-export function buildSkyDome(
-  parent: THREE.Object3D,
-  globals: GlobalShaderUniforms,
-  skyKey: 'sky_twilight' | 'sky_noon' | 'sky_apocalypse',
-  spinSpeed = 0.0
-): THREE.Mesh {
-  const mat = createSkyDomeMaterial(globals, loadArtTexture(skyKey));
-  mat.uniforms.uSpinSpeed.value = spinSpeed;
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(125, 32, 20), mat);
+export function buildSkyDome(parent: THREE.Object3D, globals: GlobalShaderUniforms,
+  key: 'sky_twilight' | 'sky_noon' | 'sky_apocalypse', spinSpeed = 0) {
+  const material = createSkyDomeMaterial(globals, loadArtTexture(key));
+  material.uniforms.uSpinSpeed.value = spinSpeed;
+  material.uniforms.uApocalypse.value = key === 'sky_apocalypse' ? 1 : 0;
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(145, 64, 36), material);
   dome.userData.skipNormalPass = true;
+  dome.renderOrder = -10;
   parent.add(dome);
   return dome;
 }
 
-/**
- * 12 FPS 抽帧五色风马旗串
- */
-export function buildPrayerFlagString(
-  parent: THREE.Object3D,
-  globals: GlobalShaderUniforms,
-  p1: THREE.Vector3,
-  p2: THREE.Vector3,
-  count = 10,
-  windStrength = 1.0
-): void {
-  const flagColors = ['#2A558C', '#E8DFCE', '#C83226', '#376B4E', '#E0A83B'];
-  const pts: THREE.Vector3[] = [];
-  for (let i = 0; i <= count; i++) {
-    const t = i / count;
-    const v = new THREE.Vector3().lerpVectors(p1, p2, t);
-    v.y -= Math.sin(t * Math.PI) * 0.32;
-    pts.push(v);
+function linePoint(start: Point, end: Point, fraction: number, bow: number): Point {
+  return [start[0] + fraction * (end[0] - start[0]), start[1] + fraction * (end[1] - start[1]) - bow * sin(PI * fraction),
+    start[2] + fraction * (end[2] - start[2])];
+}
+
+export function buildPrayerFlagString(parent: Scenery, globals: GlobalShaderUniforms, start: Point, end: Point, count = 10, strength = 1) {
+  const distance = Math.hypot(end[0] - start[0], end[2] - start[2]);
+  const width = Math.min(0.565, 0.88 * distance / count), bow = Math.min(0.72, distance * 0.068);
+  const line = (fraction: number) => linePoint(start, end, fraction, bow);
+  parent.cord(Array.from({ length: count + 1 }, (_, index) => line(index / count)), 0.016, '#604537');
+  const flags = new Scenery();
+  parent.add(flags);
+  const palette = ['#355881', '#DCCDB3', '#B03E30', '#476E4B', '#CCA347'];
+  for (let index = 0; index < count; index++) {
+    const position = (index + 0.5) / count;
+    const length = width * (1.08 + randomAt(index) * 0.48);
+    const face = flags.at(...line(position), Math.atan2(start[2] - end[2], end[0] - start[0]));
+    face.rotation.z = Math.atan((end[1] - start[1] - bow * PI * cos(PI * position)) / distance);
+    face.part(surface(10, 5, (across, up) => {
+      const fray = up === 0 ? (randomAt(index * 23 + across * 19) ** 4) * 0.32 : 0;
+      return [(across - 0.5) * width + (1 - up) * 0.045, length * (up - 1 + fray),
+        0.024 * sin(across * 13) + (1 - up) * 0.09 * sin(index * 1.9 + up * 5)];
+    }), palette[index % 5], 'cloth');
   }
-  const rope = new THREE.Line(
-    new THREE.BufferGeometry().setFromPoints(pts),
-    new THREE.LineBasicMaterial({ color: 0x2c221b })
-  );
-  parent.add(rope);
+  flags.bake(globals);
+  const flagMesh = flags.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  flagMesh.material.uniforms.uWindStrength.value = strength;
+  flagMesh.userData.wind = strength;
+}
 
-  const dir = new THREE.Vector3().subVectors(p2, p1);
-  const angleY = Math.atan2(dir.x, dir.z) + Math.PI / 2;
-
-  for (let i = 1; i < count; i++) {
-    const pos = pts[i];
-    const mat = createCelMaterial(globals, {
-      color: flagColors[i % 5],
-      windStrength,
-      doubleSided: true,
-      preserveColorInThangka: 0.85,
-    });
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.38, 2, 4), mat);
-    flag.position.set(pos.x, pos.y - 0.19, pos.z);
-    flag.rotation.y = angleY;
-    parent.add(flag);
+export function buildSilkTempleBanner(parent: Scenery, east: number, top: number, south: number, length = 2.1) {
+  const banner = parent.at(east, top, south);
+  banner.rod([0, 0, 0], [0, -0.29, 0], 0.028, walnut);
+  for (let panel = 0; panel < 12; panel++) {
+    banner.part(surface(5, 10, (across, up) => {
+      const angle = (panel + across) * tau / 12;
+      const radius = 0.305 + sin(across * tau) * 0.025 + (1 - up) * 0.044;
+      return [cos(angle) * radius, -0.24 - (1 - up) * (length + 0.16 * sin(across * PI)), sin(angle) * radius];
+    }), [red, gold, blue, '#3B695F', ivory][panel % 5], 'cloth');
+  }
+  for (const rise of [-0.24, -0.54, -0.64, -length + 0.1]) {
+    banner.ring(0, rise, 0, rise < -1 ? 0.348 : 0.322, 0.031, gold, 'gilt', 24).rotation.x = PI / 2;
   }
 }
 
-/**
- * 藏式垂悬圆柱彩绸经幢 (Cylindrical Silk Temple Banners — 01_中层_红庙壁画殿.png)
- */
-export function buildSilkTempleBanner(
-  parent: THREE.Object3D,
-  globals: GlobalShaderUniforms,
-  x: number,
-  topY: number,
-  z: number
-): void {
-  const g = new THREE.Group();
-  g.position.set(x, topY, z);
-  const tierColors = [PALETTE.gugeCinnabar, PALETTE.oxidizedIndigo, PALETTE.butterGold, PALETTE.oxidizedTurquoise];
-  for (let i = 0; i < 4; i++) {
-    const cyl = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.32 - i * 0.02, 0.36 - i * 0.02, 0.42, 10, 1, true),
-      createCelMaterial(globals, {
-        color: tierColors[i],
-        doubleSided: true,
-        windStrength: 0.25,
-        preserveColorInThangka: 0.95,
-      })
-    );
-    cyl.position.y = -0.25 - i * 0.36;
-    g.add(cyl);
-  }
-  parent.add(g);
+export function bell(parent: Scenery, east: number, up: number, south: number) {
+  parent.turned(east, up, south, [[0.086, -0.19], [0.1, -0.19], [0.065, -0.139], [0.053, -0.054], [0.016, -0.03], [0.01, 0]], gold, 'metal', 10);
+  parent.orb(east, up - 0.187, south, 0.022, 0.033, 0.022, '#B88845', 'metal');
 }
 
-/**
- * 红绳铜铃镇魔结界线 (04_环境概念_底层镇魔密室与矮门结界.png)
- */
-export function buildRedBellCord(
-  parent: THREE.Object3D,
-  globals: GlobalShaderUniforms,
-  p1: THREE.Vector3,
-  p2: THREE.Vector3,
-  bells = 4
-): void {
-  const pts: THREE.Vector3[] = [];
-  for (let i = 0; i <= 12; i++) {
-    const t = i / 12;
-    const v = new THREE.Vector3().lerpVectors(p1, p2, t);
-    v.y -= Math.sin(t * Math.PI) * 0.24;
-    pts.push(v);
-  }
-  const curve = new THREE.CatmullRomCurve3(pts);
-  const cord = new THREE.Mesh(
-    new THREE.TubeGeometry(curve, 14, 0.018, 6, false),
-    createCelMaterial(globals, { color: PALETTE.gugeCinnabar, preserveColorInThangka: 1.0 })
-  );
-  parent.add(cord);
-
-  const bellMat = createCelMaterial(globals, {
-    color: PALETTE.butterGold,
-    specularBlob: 0.9,
-    preserveColorInThangka: 1.0,
-  });
-  for (let i = 1; i <= bells; i++) {
-    const pos = curve.getPoint(i / (bells + 1));
-    const bell = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.10, 8), bellMat);
-    bell.position.set(pos.x, pos.y - 0.05, pos.z);
-    parent.add(bell);
-  }
+export function buildRedBellCord(parent: Scenery, start: Point, end: Point, count: number) {
+  const path = Array.from({ length: count + 2 }, (_, index) => linePoint(start, end, index / (count + 1), 0.35));
+  parent.cord(path, 0.021, red);
+  for (const anchor of path.slice(1, -1)) bell(parent, ...anchor);
 }
 
-/**
- * 雕塑感扎达土林锯齿岩柱 (Sculpted Zada Eroded Earth Forest Crag — NO flat boxes!)
- */
-export function buildZadaCliffSpire(
-  parent: THREE.Object3D,
-  globals: GlobalShaderUniforms,
-  x: number,
-  baseY: number,
-  z: number,
-  radius: number,
-  height: number,
-  seed = 1
-): void {
-  const mat = createCelMaterial(globals, {
-    map: loadArtTexture('zada_cliff'),
-    color: '#F5E4C8',
-    uvScale: [2, Math.max(2, Math.round(height / 4))],
-  });
-  const geo = new THREE.CylinderGeometry(radius * 0.42, radius * 1.12, height, 7, 4);
-  const pos = geo.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) {
-    const vx = pos.getX(i);
-    const vy = pos.getY(i);
-    const vz = pos.getZ(i);
-    const jag = 1.0 + Math.sin(vy * 0.8 + seed * 3.1 + Math.atan2(vz, vx) * 3.0) * 0.18;
-    pos.setXYZ(i, vx * jag, vy, vz * jag);
+export function buildTsaTsaCluster(parent: Scenery, globals: GlobalShaderUniforms) {
+  const clay = new Scenery();
+  clay.turned(0, 0, 0, [[0.113, 0], [0.12, 0.035], [0.094, 0.062], [0.104, 0.09],
+    [0.07, 0.116], [0.064, 0.17], [0.076, 0.22], [0, 0.262]], '#C9AF91', 'plain', 8);
+  clay.orb(0, 0.268, 0, 0.048, 0.064, 0.049, ivory);
+  clay.orb(0, 0.333, 0, 0.021, 0.023, 0.021, ochre);
+  clay.orb(0, 0.116, 0.052, 0.104, 0.033, 0.047, '#B89977');
+  const model = clay.bake(globals).children[0] as THREE.Mesh;
+  const votives = new THREE.InstancedMesh(model.geometry, model.material, 2 * 6 * 3 * 5);
+  const marker = new THREE.Object3D();
+  let instance = 0;
+  for (const sign of [-1, 1]) {
+    for (let bay = 0; bay < 6; bay++) {
+      const south = -4.78 - bay * 2;
+      const niche = parent.at(sign * 4.95, 0, south, -sign * PI / 2);
+      for (let row = 0; row < 3; row++) {
+        const sill = 0.51 + row * 0.86 + sin(bay * 7) * 0.074;
+        const alcove = niche.at(0, sill, 0);
+        const curve = (across: number) => 0.36 + 0.4 * Math.sqrt(Math.max(0, 1 - (2 * across - 1) ** 2));
+        alcove.part(surface(16, 4, (across, up) => [(across - 0.5) * 1.8, curve(across) * up, -0.52 + 0.05 * sin(across * 16)]), '#42332B', 'rock');
+        alcove.part(surface(16, 4, (across, up) => [(across - 0.5) * 1.84, curve(across) + 0.062 * up, up * 0.75 - 0.56]), '#88715A', 'rock');
+        alcove.part(surface(16, 2, (across, up) => [(across - 0.5) * 1.84, THREE.MathUtils.lerp(curve(across) + 0.053, 0.87, up), 0.19 + 0.02 * sin(across * 11)]), stone, 'rock');
+        alcove.slab(0, -0.073, -0.19, 1.96, 0.163, 0.94, ochre, 'rock', 0.048);
+        alcove.rock(0.969, 0.34, -0.06, 0.197, 0.66, 0.21, row + bay, ochre, 1);
+        for (let figure = -2; figure <= 2; figure++) {
+          marker.position.set(sign * (4.98 + randomAt(instance) * 0.11), sill + 0.01, south + figure * 0.292);
+          marker.rotation.y = -sign * PI / 2 + sin(instance) * 0.1;
+          marker.scale.setScalar(0.84 + 0.36 * randomAt(instance + 8));
+          marker.updateMatrix();
+          votives.setMatrixAt(instance++, marker.matrix);
+        }
+      }
+      niche.rock(0, 0.15, -0.29, 1.02, 0.38, 0.92, bay, ochre);
+    }
   }
-  geo.computeVertexNormals();
-  const spire = new THREE.Mesh(geo, mat);
-  spire.position.set(x, baseY + height / 2, z);
-  spire.rotation.y = seed * 1.1;
-  parent.add(spire);
+  parent.add(votives);
 }
 
-/**
- * GPU InstancedMesh 骨白擦擦泥塑群
- */
-export function buildTsaTsaCluster(
-  parent: THREE.Object3D,
-  globals: GlobalShaderUniforms,
-  transforms: Array<{ pos: THREE.Vector3; rotY: number; scale?: number }>
-): THREE.InstancedMesh {
-  const geo = new THREE.ConeGeometry(0.075, 0.20, 6);
-  const mat = createCelMaterial(globals, {
-    color: PALETTE.boneWhite,
-    preserveColorInThangka: 0.35,
-  });
-  const inst = new THREE.InstancedMesh(geo, mat, transforms.length);
-  const dummy = new THREE.Object3D();
-  transforms.forEach((tr, idx) => {
-    dummy.position.copy(tr.pos);
-    dummy.rotation.set(0, tr.rotY, 0);
-    dummy.scale.setScalar(tr.scale ?? 1.0);
-    dummy.updateMatrix();
-    inst.setMatrixAt(idx, dummy.matrix);
-  });
-  inst.instanceMatrix.needsUpdate = true;
-  parent.add(inst);
-  return inst;
+function mantle(parent: Scenery, height: number, width: number, tint: string, lean = 0) {
+  parent.part(surface(32, 10, (around, up) => {
+    const angle = around * tau;
+    const folds = 0.018 * sin(9 * angle + up * 2) + 0.012 * cos(6 * angle - up * 2);
+    const radius = width * (1 - 0.48 * up + 0.26 * up ** 6) + folds;
+    return [radius * cos(angle), height * up + folds * (1 - up) * 2.2, radius * sin(angle) * 0.79 + lean * up * up];
+  }), tint, 'cloth');
 }
 
-/**
- * 跪拜干尸 (Kneeling Ancient Dry Corpse)
- */
-export function buildKneelingMummy(globals: GlobalShaderUniforms): THREE.Group {
-  const g = new THREE.Group();
-  const skinMat = createCelMaterial(globals, { color: '#9C7F60' });
-  const robeMat = createCelMaterial(globals, { color: '#8A382B', preserveColorInThangka: 0.72 });
-  const skullMat = createCelMaterial(globals, { color: '#DACAB0' });
-
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.56, 0.34), robeMat);
-  torso.position.set(0, 0.44, 0.12);
-  torso.rotation.x = 0.68;
-  g.add(torso);
-
-  const head = new THREE.Mesh(new THREE.DodecahedronGeometry(0.15, 0), skullMat);
-  head.position.set(0, 0.62, 0.42);
-  g.add(head);
-
-  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.22, 0.56), robeMat);
-  legs.position.set(0, 0.12, -0.06);
-  g.add(legs);
-
-  for (const s of [-0.22, 0.22]) {
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.56, 6), skinMat);
-    arm.position.set(s, 0.24, 0.46);
-    arm.rotation.x = 0.55;
-    g.add(arm);
+export function buildKneelingMummy(parent: Scenery, east: number, south: number, yaw: number, seed: number) {
+  const body = parent.at(east, 0, south, yaw);
+  const hide = '#967254', bone = '#BEA483', rags = ['#80523B', '#654436', '#865D45'][seed % 3];
+  const slump = 0.055 * sin(seed * 1.8);
+  mantle(body, 0.39, 0.375, rags);
+  body.orb(0, 0.48, 0.19, 0.221, 0.32, 0.133, '#6D513E').rotation.x = 0.69;
+  for (let rib = 0; rib < 5; rib++) {
+    const rise = rib * 0.048;
+    body.cord([[-0.2, 0.46 + rise, 0.28 + rise], [-0.14, 0.494 + rise, 0.101 + rise],
+      [0, 0.529 + rise, 0.084 + rise], [0.16, 0.49 + rise, 0.12 + rise], [0.2, 0.46 + rise, 0.31 + rise]], 0.017, hide, 'plain');
   }
-  return g;
+  body.rod([0, 0.644, 0.32], [0, 0.722 + slump, 0.542], 0.086, hide, 'plain');
+  const head = body.at(0, 0.732 + slump, 0.596, 0.16 * sin(seed));
+  head.rotation.x = 0.67 + 0.12 * cos(seed);
+  head.orb(0, 0.033, 0, 0.132, 0.151, 0.153, bone, 'plain', 12);
+  head.orb(0, -0.093, 0.054, 0.101, 0.071, 0.085, hide);
+  head.orb(0, -0.047, 0.145, 0.024, 0.035, 0.021, '#493126');
+  for (const sign of [-1, 1]) {
+    head.orb(sign * 0.055, 0, 0.132, 0.04, 0.035, 0.017, '#38281F');
+    head.orb(sign * 0.068, -0.041, 0.114, 0.051, 0.019, 0.027, bone);
+    body.orb(sign * 0.186, 0.13, -0.144, 0.126, 0.1, 0.348, '#50372D');
+    body.orb(sign * 0.191, 0.192, 0.108, 0.162, 0.14, 0.346, rags).rotation.x = 0.27;
+    const arm = body.at(sign * 0.229, 0.642 + slump, 0.351);
+    arm.orb(0, 0, 0, 0.109, 0.129, 0.143, rags);
+    const elbow: Point = [sign * 0.079, -0.295, 0.147], wrist: Point = [sign * 0.107, -0.599 - slump, 0.452];
+    arm.rod([0, 0, 0], elbow, 0.069, hide, 'plain', 0.045);
+    arm.rod(elbow, wrist, 0.049, bone, 'plain', 0.028);
+    arm.orb(...elbow, 0.057, 0.06, 0.058, hide);
+    arm.orb(wrist[0], wrist[1] - 0.002, 0.499, 0.055, 0.031, 0.096, hide);
+    for (let digit = 0; digit < 4; digit++) {
+      const side = wrist[0] + (digit - 1.5) * 0.024;
+      arm.rod([side, wrist[1], 0.55], [side + sign * 0.009, wrist[1] - 0.013, 0.627 + 0.02 * sin(digit)], 0.011, bone, 'plain', 0.007, 5);
+    }
+  }
+  body.part(surface(14, 8, (across, up) => {
+    const fold = sin(across * 23 + up * 1.6);
+    return [(across - 0.61) * (0.73 - up * 0.24), 0.18 + 0.56 * up + 0.038 * fold + across * 0.049,
+      -0.18 + 0.59 * up * up + (across - 0.55) ** 2 * 0.39 + fold * 0.027];
+  }), rags, 'cloth');
+  return body;
 }
 
-/**
- * 博物馆级手绘【僵直起尸 (Ro-langs)】(采用 Nano Banana 透明手绘立绘 + 10 FPS 阶梯僵步!)
- */
 export function buildStandingRolangs(globals: GlobalShaderUniforms): {
   group: THREE.Group;
   leftLeg: THREE.Object3D;
@@ -515,53 +283,6 @@ export function buildStandingRolangs(globals: GlobalShaderUniforms): {
   g.add(dummy);
   return { group: g, leftLeg: dummy, rightLeg: dummy, armsGroup: card };
 }
-
-/**
- * 藏戏骷髅/蓝面具戏班干尸 (采用真实原版概念图高清面具 cutout + 古锦戏袍!)
- */
-export function buildOperaTroupeMummy(
-  globals: GlobalShaderUniforms,
-  maskKind: 'skull' | 'wenba' | 'red' = 'skull',
-  seated = false
-): { group: THREE.Group; headPivot: THREE.Group } {
-  const g = new THREE.Group();
-  const robeMat = createCelMaterial(globals, {
-    map: loadArtTexture('timber_painted'),
-    color: maskKind === 'skull' ? '#B87854' : '#6A8CB5',
-    preserveColorInThangka: 0.78,
-  });
-
-  const bodyH = seated ? 0.70 : 1.32;
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.30, bodyH, 8), robeMat);
-  body.position.y = seated ? 0.46 : 0.74;
-  g.add(body);
-
-  const headPivot = new THREE.Group();
-  headPivot.position.y = seated ? 0.98 : 1.62;
-
-  const maskKey: ArtAssetKey =
-    maskKind === 'skull' ? 'mask_skull' : maskKind === 'wenba' ? 'mask_wenba' : 'mask_red';
-  const maskMat = createIllustratedSpriteMaterial(globals, loadArtTexture(maskKey), {
-    warmBoost: 0.4,
-    goldRim: 0.85,
-  });
-  const maskPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.56), maskMat);
-  maskPlane.position.z = 0.16;
-  headPivot.add(maskPlane);
-
-  const cranium = new THREE.Mesh(
-    new THREE.SphereGeometry(0.14, 8, 8),
-    createCelMaterial(globals, { color: '#3B3028' })
-  );
-  headPivot.add(cranium);
-  g.add(headPivot);
-
-  return { group: g, headPivot };
-}
-
-/**
- * 执念导师顾怀安 (采用 Nano Banana 精绘立绘 sprite_gu_front.png + 可切换佩戴的真实裂纹红面具!)
- */
 export function buildGuHuaianNPC(globals: GlobalShaderUniforms, wearingMask = false): {
   group: THREE.Group;
   maskMesh: THREE.Mesh;
@@ -595,103 +316,116 @@ export function buildGuHuaianNPC(globals: GlobalShaderUniforms, wearingMask = fa
   return { group: g, maskMesh };
 }
 
-/**
- * 玛尼石堆掩体 (Act 4 绝壁防赞影掩体)
- */
-export function buildManiCairn(
-  parent: THREE.Object3D,
-  ctx: LevelContext,
-  globals: GlobalShaderUniforms,
-  x: number,
-  y: number,
-  z: number
-): THREE.Group {
-  const g = new THREE.Group();
-  g.position.set(x, y, z);
-  const stoneMat = createCelMaterial(globals, {
-    map: loadArtTexture('wall_ochre'),
-    color: '#EAE0CE',
-    uvScale: [1, 1],
-  });
-  const redStoneMat = createCelMaterial(globals, {
-    color: PALETTE.gugeCinnabar,
-    preserveColorInThangka: 1.0,
-  });
-
-  const tiers = [
-    { r: 0.98, h: 0.42, y: 0.21 },
-    { r: 0.74, h: 0.38, y: 0.60 },
-    { r: 0.52, h: 0.34, y: 0.96 },
-    { r: 0.32, h: 0.28, y: 1.26 },
-  ];
-  tiers.forEach((t, idx) => {
-    const m = new THREE.Mesh(
-      new THREE.CylinderGeometry(t.r * 0.85, t.r, t.h, 7),
-      idx === 2 ? redStoneMat : stoneMat
-    );
-    m.position.y = t.y;
-    m.rotation.y = idx * 0.65;
-    g.add(m);
-  });
-
-  const pole = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.03, 0.04, 1.75, 6),
-    createCelMaterial(globals, { color: '#5A3E28' })
-  );
-  pole.position.y = 1.95;
-  g.add(pole);
-
-  parent.add(g);
-  ctx.addCollider({
-    minX: x - 0.85,
-    maxX: x + 0.85,
-    minY: y,
-    maxY: y + 1.5,
-    minZ: z - 0.85,
-    maxZ: z + 0.85,
-    enabled: true,
-  });
-  return g;
+export function buildOperaTroupeMummy(globals: GlobalShaderUniforms, mask: 'skull' | 'wenba' | 'red', seated: boolean) {
+  const group = new Scenery();
+  const height = seated ? 0.84 : 1.44;
+  const robe = mask === 'wenba' ? '#725036' : '#54352E';
+  const lean = seated ? 0.173 : 0.059;
+  mantle(group, height, 0.324, robe, lean);
+  group.orb(0, height - 0.047, lean, 0.28, 0.116, 0.189, robe, 'cloth');
+  const sash = group.at(0, height * 0.56, lean * 0.34);
+  sash.rotation.z = 0.085;
+  sash.turned(0, 0, 0, [[0.255, -0.069], [0.253, -0.037], [0.237, 0.004], [0.255, 0.036]],
+    '#794639', 'cloth', 14).scale.z = 0.85;
+  group.part(surface(10, 7, (across, up) => {
+    const ripple = sin(14 * across + up * 3);
+    return [0.34 * (across - 0.38) - up * 0.054, height * 0.56 * up + 0.043 * ripple * (1 - up),
+      -0.27 + up * (0.094 + lean * 0.26) + ripple * 0.027];
+  }), '#875039', 'cloth');
+  for (const sign of [-1, 1]) {
+    const elbow: Point = [sign * 0.288, height - 0.36, 0.153];
+    const hand: Point = [sign * 0.152, height - 0.49, seated ? 0.43 : 0.321];
+    group.rod([sign * 0.166, height - 0.041, lean], elbow, 0.111, robe, 'cloth', 0.078);
+    group.rod(elbow, hand, 0.088, '#795744', 'cloth', 0.054);
+    group.orb(...elbow, 0.094, 0.084, 0.091, robe, 'cloth');
+    group.cord([[sign * 0.127, height, lean - 0.14], [sign * 0.17, height + 0.029, lean + 0.092],
+      [sign * 0.073, height - 0.14, lean + 0.195], [-sign * 0.119, height * 0.58, 0.194 + lean * 0.42]],
+      0.026, '#B48F5A', 'cloth', 8);
+    group.orb(...hand, 0.052, 0.034, 0.079, '#947052');
+    for (let finger = -1; finger <= 2; finger++) {
+      const side = hand[0] + (finger - 0.5) * 0.021;
+      group.rod([side, hand[1], hand[2] + 0.037], [side - sign * 0.032, hand[1] - 0.042, hand[2] + 0.112],
+        0.01, '#B59672', 'plain', 0.007, 5);
+    }
+    if (seated) {
+      group.orb(sign * 0.16, 0.201, 0.269, 0.132, 0.141, 0.302, robe);
+      group.rod([sign * 0.16, 0.23, 0.494], [sign * 0.17, -0.249, 0.52], 0.111, walnut, 'cloth', 0.072);
+      group.orb(sign * 0.17, -0.234, 0.564, 0.081, 0.05, 0.14, '#45332A');
+    }
+  }
+  const headPivot = group.at(0, height + 0.145, seated ? 0.19 : 0.06);
+  headPivot.orb(0, 0, 0, 0.151, 0.186, 0.16, '#775747');
+  const art = createIllustratedSpriteMaterial(globals, loadArtTexture(mask === 'skull' ? 'mask_skull' : mask === 'red' ? 'mask_red' : 'mask_wenba'),
+    { warmBoost: 0.4, goldRim: 0.85 });
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.51, 0.57), art);
+  face.position.z = 0.155;
+  headPivot.add(face);
+  if (!seated) {
+    headPivot.bake(globals, false);
+    group.bake(globals, false);
+  }
+  return { group, headPivot };
 }
 
-/**
- * 场景内置黄铜酥油灯台（配 12 FPS 无硬框手绘暖金火苗 Shader）
- */
-export function buildWorldButterLamp(
-  parent: THREE.Object3D,
-  globals: GlobalShaderUniforms,
-  x: number,
-  y: number,
-  z: number
-): THREE.Group {
-  const g = new THREE.Group();
-  g.position.set(x, y, z);
-  const brass = createCelMaterial(globals, {
-    color: PALETTE.butterGold,
-    specularBlob: 0.95,
-    preserveColorInThangka: 1.0,
-  });
-  const pts = [
-    new THREE.Vector2(0.09, 0.0),
-    new THREE.Vector2(0.04, 0.08),
-    new THREE.Vector2(0.035, 0.14),
-    new THREE.Vector2(0.14, 0.22),
-    new THREE.Vector2(0.16, 0.27),
-  ];
-  const chalice = new THREE.Mesh(new THREE.LatheGeometry(pts, 12), brass);
-  g.add(chalice);
+export function buildManiCairn(parent: Scenery, ctx: LevelContext, east: number, south: number) {
+  const cairn = parent.at(east, 0, south);
+  collider(ctx, east, 0.75, south, 1.7, 1.5, 1.7);
+  for (let layer = 0; layer < 7; layer++) {
+    const width = 1.73 - layer * 0.194;
+    const row = cairn.at(0.05 * sin(south + layer), 0.104 + layer * 0.198, 0, layer * 1.76);
+    const count = layer < 4 ? 3 : 1;
+    for (let index = 0; index < count; index++) {
+      row.slab(((index + 0.5) / count - 0.5) * width, 0, 0, width / count - 0.018, 0.208, width * 0.84,
+        [ochre, '#837160', '#B4A793', '#9E8773'][(index + layer) % 4], 'rock', 0.078).rotation.x = sin(index + south) * 0.07;
+    }
+  }
+  const face = cairn.at(0, 0.55, 0.71);
+  face.rotation.x = -0.43;
+  face.slab(0, 0, 0, 0.771, 0.447, 0.142, '#695E53', 'rock', 0.061);
+  for (let index = -2; index <= 2; index++) {
+    const side = index * 0.124;
+    face.cord([[side - 0.061, 0.067, 0.076], [side + 0.026, 0.076, 0.076], [side + 0.04, 0.001, 0.076],
+      [side - 0.04, 0, 0.076], [side + 0.03, -0.074, 0.076]], 0.009, '#D3C7AC');
+  }
+  cairn.orb(0, 1.48, 0, 0.224, 0.121, 0.126, ivory);
+  for (const sign of [-1, 1]) {
+    cairn.orb(sign * 0.094, 1.45, 0.095, 0.047, 0.032, 0.044, walnut);
+    cairn.cord([[sign * 0.154, 1.48, 0], [sign * 0.314, 1.52, 0], [sign * 0.414, 1.635, -0.055]], 0.056, '#6D5540');
+    cairn.rod([sign * 0.414, 1.635, -0.055], [sign * 0.48, 1.78, -0.14], 0.057, walnut, 'wood', 0.005);
+  }
+  return cairn;
+}
 
-  // Crossed billboard live 12 FPS glowing flames (skipNormalPass = true -> zero polygon outline!)
-  const fMat = createLiveFlameMaterial(globals);
-  const f1 = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.44), fMat);
-  f1.position.y = 0.42;
-  f1.userData.skipNormalPass = true;
-  const f2 = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.44), fMat);
-  f2.position.y = 0.42;
-  f2.rotation.y = Math.PI / 2;
-  f2.userData.skipNormalPass = true;
-  g.add(f1, f2);
+export function buildWorldButterLamp(parent: THREE.Object3D, globals: GlobalShaderUniforms,
+  east: number, up: number, south: number, scale = 1) {
+  const lamp = new Scenery();
+  lamp.position.set(east, up, south);
+  lamp.scale.setScalar(scale);
+  lamp.turned(0, 0, 0, [[0, 0], [0.118, 0], [0.124, 0.019], [0.084, 0.044], [0.054, 0.091],
+    [0.042, 0.134], [0.065, 0.151], [0.041, 0.172], [0.037, 0.215], [0.085, 0.222], [0.133, 0.263],
+    [0.168, 0.352], [0.193, 0.37], [0.188, 0.389], [0.168, 0.377], [0.132, 0.289], [0, 0.252]], '#C2944D', 'metal', 24);
+  for (const [radius, rise] of [[0.114, 0.025], [0.055, 0.095], [0.105, 0.238], [0.19, 0.38]]) {
+    lamp.ring(0, rise, 0, radius, 0.009, '#EBC472', 'gilt', 22).rotation.x = PI / 2;
+  }
+  lamp.orb(0, 0.353, 0, 0.163, 0.012, 0.163, '#F5C35D', 'gilt', 20);
+  lamp.rod([0, 0.349, 0], [0, 0.404, 0], 0.009, walnut);
+  const flame = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.57), createLiveFlameMaterial(globals));
+  flame.userData.skipNormalPass = true;
+  flame.position.y = 0.535;
+  flame.onBeforeRender = (_renderer, _scene, camera) => {
+    const eye = lamp.worldToLocal(camera.position.clone());
+    flame.rotation.y = Math.atan2(eye.x, eye.z);
+    flame.updateMatrixWorld();
+  };
+  lamp.add(flame);
+  parent.add(lamp.bake(globals));
+  return lamp;
+}
 
-  parent.add(g);
-  return g;
+export function pedestalLamp(parent: Scenery, globals: GlobalShaderUniforms, east: number, base: number, south: number) {
+  const plinth = parent.at(east, base, south);
+  plinth.slab(0, 0.098, 0, 0.7, 0.207, 0.7, stone, 'rock', 0.046);
+  plinth.turned(0, 0.195, 0, [[0.377, 0], [0.22, 0.112], [0.184, 0.49], [0.32, 0.54]], ochre, 'rock', 8);
+  plinth.slab(0, 0.781, 0, 0.71, 0.112, 0.71, '#B09C80', 'rock', 0.028);
+  buildWorldButterLamp(plinth, globals, 0, 0.84, 0, 1.19);
 }
