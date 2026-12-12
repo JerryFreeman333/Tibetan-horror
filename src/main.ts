@@ -208,6 +208,8 @@ class ChituWumingGame {
     this.damaruListeners = []; this.dropRelicsListeners = []; this.talismanListeners = [];
     this.voQueue = []; this.voTimer = 0; this.lastSubId = ''; this.lastPrompt = '';
     $('subtitle-box').classList.add('hidden');
+    $('interact-prompt').classList.add('hidden');
+    $('reticle').classList.remove('can-interact');
     this.operaWarnActive = false;
     this.controller.resetWorldGeometry();
     this.physiology = this.freshPhys();
