@@ -1,0 +1,19 @@
+{
+  "name": "chitu-wuming-web3d",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "《赤土无明》Web 3D (Three.js + Custom GLSL Shader) 藏地民俗心理生存恐怖游戏",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}
