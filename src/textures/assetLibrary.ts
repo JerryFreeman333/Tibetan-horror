@@ -1,130 +1,96 @@
 import * as THREE from 'three';
+import { MANTRA_GLYPHS } from '../data/narrative';
 
 const loader = new THREE.TextureLoader();
 const texCache = new Map<string, THREE.Texture>();
 let maxAnisotropy = 4;
 
+export type ArtAssetKey =
+  | 'wall_ochre' | 'floor_flagstone' | 'timber_painted' | 'mural_full_east' | 'mural_full_south'
+  | 'mural_weathered' | 'cave_tsatsa' | 'zada_cliff' | 'sky_twilight' | 'sky_noon' | 'sky_apocalypse'
+  | 'fp_butter_lamp' | 'fp_damaru' | 'fp_phurba' | 'fp_oxygen' | 'fp_talisman'
+  | 'sprite_deity_gouged' | 'sprite_avidya_colossus' | 'sprite_tsan' | 'sprite_rolangs' | 'sprite_gu_front'
+  | 'mask_wenba' | 'mask_skull' | 'mask_red' | 'mask_deer' | 'mask_buffalo'
+  | 'tal_khorlo' | 'tal_strip' | 'tal_sungwa';
+
 export function setTextureAnisotropy(aniso: number): void {
-  maxAnisotropy = Math.min(8, Math.max(1, aniso));
-  texCache.forEach((t) => {
-    t.anisotropy = maxAnisotropy;
-  });
+  maxAnisotropy = Math.min(4, Math.max(1, aniso));
+  texCache.forEach((t) => { t.anisotropy = maxAnisotropy; });
 }
 
-export type ArtAssetKey =
-  // Seamless Nano Banana architectural & environmental textures
-  | 'wall_ochre'
-  | 'floor_flagstone'
-  | 'timber_painted'
-  | 'mural_full_east'
-  | 'mural_full_south'
-  | 'mural_weathered'
-  | 'cave_tsatsa'
-  | 'zada_cliff'
-  // Panoramic Nano Banana sky domes
-  | 'sky_twilight'
-  | 'sky_noon'
-  | 'sky_apocalypse'
-  // Studio RGBA transparent PNG sprites (First-person viewmodels, entities, masks, talismans)
-  | 'fp_butter_lamp'
-  | 'fp_damaru'
-  | 'fp_phurba'
-  | 'fp_oxygen'
-  | 'fp_talisman'
-  | 'sprite_deity_gouged'
-  | 'sprite_avidya_colossus'
-  | 'sprite_tsan'
-  | 'sprite_rolangs'
-  | 'sprite_gu_front'
-  | 'mask_wenba'
-  | 'mask_skull'
-  | 'mask_red'
-  | 'mask_deer'
-  | 'mask_buffalo'
-  | 'tal_khorlo'
-  | 'tal_strip'
-  | 'tal_sungwa';
+export function loadArtTexture(key: ArtAssetKey, repeatX = 1, repeatY = 1, mirrored = false): THREE.Texture {
+  const cacheKey = `${key}_${repeatX}_${repeatY}_${mirrored ? 1 : 0}`;
+  const hit = texCache.get(cacheKey);
+  if (hit) return hit;
 
-const ASSET_PATHS: Record<ArtAssetKey, string> = {
-  wall_ochre: './textures/nb/tex_wall_ochre.jpg',
-  floor_flagstone: './textures/nb/tex_floor_flagstone.jpg',
-  timber_painted: './textures/nb/tex_timber_painted.jpg',
-  mural_full_east: './textures/nb/tex_mural_full_east.jpg',
-  mural_full_south: './textures/nb/tex_mural_full_south.jpg',
-  mural_weathered: './textures/nb/tex_mural_weathered.jpg',
-  cave_tsatsa: './textures/nb/tex_cave_tsatsa.jpg',
-  zada_cliff: './textures/nb/tex_zada_cliff.jpg',
-
-  sky_twilight: './textures/nb/sky_twilight.jpg',
-  sky_noon: './textures/nb/sky_noon.jpg',
-  sky_apocalypse: './textures/nb/sky_apocalypse.jpg',
-
-  fp_butter_lamp: './textures/sprites/fp_butter_lamp.png',
-  fp_damaru: './textures/sprites/fp_damaru.png',
-  fp_phurba: './textures/sprites/fp_phurba.png',
-  fp_oxygen: './textures/sprites/fp_oxygen.png',
-  fp_talisman: './textures/sprites/fp_talisman.png',
-  sprite_deity_gouged: './textures/sprites/sprite_deity_gouged.png',
-  sprite_avidya_colossus: './textures/sprites/sprite_avidya_colossus.png',
-  sprite_tsan: './textures/sprites/sprite_tsan.png',
-  sprite_rolangs: './textures/sprites/sprite_rolangs.png',
-  sprite_gu_front: './textures/sprites/sprite_gu_front.png',
-  mask_wenba: './textures/sprites/mask_wenba.png',
-  mask_skull: './textures/sprites/mask_skull.png',
-  mask_red: './textures/sprites/mask_red.png',
-  mask_deer: './textures/sprites/mask_deer.png',
-  mask_buffalo: './textures/sprites/mask_buffalo.png',
-  tal_khorlo: './textures/sprites/tal_khorlo.png',
-  tal_strip: './textures/sprites/tal_strip.png',
-  tal_sungwa: './textures/sprites/tal_sungwa.png',
-};
-
-export function loadArtTexture(
-  key: ArtAssetKey,
-  repeatX = 1,
-  repeatY = 1,
-  mirrored = false
-): THREE.Texture {
-  const cacheKey = `${key}_${repeatX}_${repeatY}_${mirrored ? 'm' : 'r'}`;
-  if (texCache.has(cacheKey)) return texCache.get(cacheKey)!;
-
-  const isSprite = ASSET_PATHS[key].endsWith('.png');
-  const tex = loader.load(ASSET_PATHS[key]);
+  const isSprite = key.startsWith('fp_') || key.startsWith('sprite_') || key.startsWith('mask_') || key.startsWith('tal_');
+  const tex = loader.load(`./tex/${key}.webp`);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
-
   if (isSprite) {
-    tex.wrapS = THREE.ClampToEdgeWrapping;
-    tex.wrapT = THREE.ClampToEdgeWrapping;
-  } else if (mirrored) {
-    tex.wrapS = THREE.MirroredRepeatWrapping;
-    tex.wrapT = THREE.MirroredRepeatWrapping;
-    tex.repeat.set(repeatX, repeatY);
+    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   } else {
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
+    tex.wrapS = tex.wrapT = mirrored ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping;
     tex.repeat.set(repeatX, repeatY);
   }
-
   texCache.set(cacheKey, tex);
   return tex;
 }
 
-export function preloadCoreTextures(): void {
-  const core: ArtAssetKey[] = [
-    'wall_ochre',
-    'floor_flagstone',
-    'timber_painted',
-    'mural_full_east',
-    'mural_full_south',
-    'mural_weathered',
-    'cave_tsatsa',
-    'zada_cliff',
-    'fp_butter_lamp',
-    'fp_damaru',
-    'fp_phurba',
-    'fp_oxygen',
-    'fp_talisman',
-  ];
-  core.forEach((k) => loadArtTexture(k));
+/** TAL-01 伏藏咒轮纹理（用于 3D 石壁 Shader_MantraReveal） */
+export function getMantraWheelTexture(mantraId: string): THREE.CanvasTexture {
+  const key = `mantra_${mantraId}`;
+  const hit = texCache.get(key) as THREE.CanvasTexture | undefined;
+  if (hit) return hit;
+
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d')!;
+  const cx = 128, cy = 128;
+  ctx.clearRect(0, 0, 256, 256);
+
+  for (const [r, w] of [[114, 3], [96, 1.5], [66, 1.5]] as const) {
+    ctx.strokeStyle = '#F2C14E';
+    ctx.lineWidth = w;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+  }
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    ctx.save();
+    ctx.translate(cx + Math.cos(a) * 105, cy + Math.sin(a) * 105);
+    ctx.rotate(a + Math.PI / 2);
+    ctx.strokeStyle = i % 2 === 0 ? '#E0A83B' : '#D94336';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-5, -4); ctx.lineTo(5, -4); ctx.moveTo(0, -4); ctx.lineTo(0, 5); ctx.arc(0, 1, 3.5, 0, Math.PI);
+    ctx.stroke();
+    ctx.restore();
+  }
+  for (let i = 0; i < 8; i++) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate((i / 8) * Math.PI * 2);
+    ctx.strokeStyle = '#E0A83B'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-13, -67); ctx.quadraticCurveTo(0, -92, 13, -67); ctx.stroke();
+    ctx.restore();
+  }
+
+  const def = MANTRA_GLYPHS[mantraId] ?? MANTRA_GLYPHS.MANTRA_HUM;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  for (const [col, w] of [['#FF5540', 8], ['#FFE08A', 2.5]] as const) {
+    ctx.strokeStyle = col; ctx.lineWidth = w;
+    for (const stroke of def.strokes) {
+      ctx.beginPath();
+      stroke.forEach(([nx, ny], i) => {
+        const px = cx + (nx - 0.5) * 105, py = cy + (ny - 0.5) * 105;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  texCache.set(key, tex);
+  return tex;
 }

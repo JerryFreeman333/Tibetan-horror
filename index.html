@@ -9,55 +9,21 @@
 <body>
   <div id="game-root">
     <canvas id="gl-canvas"></canvas>
-
-    <!-- Ultra-Minimal Reticle & Floating Serif Interaction Prompt (Zero Modern HUD) -->
     <div id="reticle" class="reticle hidden">
       <div class="reticle-dot"></div>
-      <div id="interact-prompt" class="interact-prompt hidden">
-        <span class="prompt-key">E</span>
-        <span id="interact-text" class="prompt-text"></span>
-      </div>
+      <div id="interact-prompt" class="interact-prompt hidden"><span class="prompt-key">E</span><span id="interact-text" class="prompt-text"></span></div>
     </div>
-
-    <!-- Single Quiet Top-Right Codex Glyph (Unobtrusive) -->
     <button id="hud-codex-hint" class="hud-codex-hint hidden" title="展开贝叶经手记">J · 贝叶经</button>
-
-    <!-- Ephemeral Objective Whisper (No Box — Fades Gently) -->
-    <div id="objective-whisper" class="objective-whisper hidden">
-      <span id="objective-text"></span>
-    </div>
-
-    <!-- Ephemeral Item Action Whisper (Appears 2.2s only when switching/using tools) -->
+    <div id="objective-whisper" class="objective-whisper hidden"><span id="objective-text"></span></div>
     <div id="action-toast" class="action-toast hidden"></div>
-
-    <!-- Act Title Banner (Single Line Editorial Serif) -->
-    <div id="act-banner" class="act-banner hidden">
-      <div id="act-banner-sub" class="act-banner-sub"></div>
-      <div id="act-banner-title" class="act-banner-title"></div>
-    </div>
-
-    <!-- Act 3 Opera Beat Indicator (Minimal Floating Stamp, Only Active in Act 3) -->
-    <div id="opera-beat-glyph" class="opera-beat-glyph hidden">
-      <span id="opera-beat-label">鼓动 · 行步</span>
-    </div>
-
-    <!-- Pure Editorial Dialogue Subtitles (Over Soft Bottom Gradient Scrim — No Box) -->
-    <div id="subtitle-box" class="subtitle-box hidden">
-      <div id="subtitle-speaker" class="subtitle-speaker"></div>
-      <div id="subtitle-text" class="subtitle-text"></div>
-    </div>
-
-    <!-- TAL-01 First-Person Cinnabar Mantra Tracing Overlay -->
+    <div id="act-banner" class="act-banner hidden"><div id="act-banner-sub" class="act-banner-sub"></div><div id="act-banner-title" class="act-banner-title"></div></div>
+    <div id="opera-beat-glyph" class="opera-beat-glyph hidden"><span id="opera-beat-label">鼓动 · 行步</span></div>
+    <div id="subtitle-box" class="subtitle-box hidden"><div id="subtitle-speaker" class="subtitle-speaker"></div><div id="subtitle-text" class="subtitle-text"></div></div>
     <div id="tracing-overlay" class="tracing-overlay hidden">
-      <div class="tracing-header">
-        <span id="tracing-title" class="tracing-title">伏藏真言描摹</span>
-        <span id="tracing-sub" class="tracing-sub">按住左键沿金线描摹 · Esc 中断</span>
-      </div>
+      <div class="tracing-header"><span id="tracing-title" class="tracing-title">伏藏真言描摹</span><span id="tracing-sub" class="tracing-sub">按住左键沿金线描摹 · Esc 中断</span></div>
       <canvas id="tracing-canvas" width="640" height="640"></canvas>
       <div id="tracing-warning" class="tracing-warning hidden">无明侵蚀 · 笔画将断</div>
     </div>
-
-    <!-- Museum-Grade Tibetan Pattra Monograph Codex (J / Tab) -->
     <div id="codex-overlay" class="codex-overlay hidden">
       <div class="codex-book">
         <div class="codex-crawl-layer" id="codex-crawl-layer"></div>
@@ -71,39 +37,20 @@
         <div class="codex-spread" id="codex-spread"></div>
       </div>
     </div>
-
-    <!-- Readable Field Note Scroll -->
     <div id="note-modal" class="note-modal hidden">
-      <div class="note-paper">
-        <div id="note-title" class="note-title"></div>
-        <div id="note-body" class="note-body"></div>
-        <button id="note-close" class="minimal-paper-btn">收起残页</button>
-      </div>
+      <div class="note-paper"><div id="note-title" class="note-title"></div><div id="note-body" class="note-body"></div><button id="note-close" class="minimal-paper-btn">收起残页</button></div>
     </div>
-
-    <!-- Minimalist Full-Bleed Title Screen (DESIGN.md Gallery Composition — Zero Clutter) -->
     <div id="title-screen" class="title-screen">
       <div class="title-scrim"></div>
       <div class="title-editorial">
         <div class="title-seal">象萨 · 第四十九日</div>
         <h1 class="game-title">赤土无明</h1>
         <div class="game-subtitle">CHITU WUMING</div>
-        <div class="title-cta-row">
-          <button id="btn-start-game" class="minimal-cta">踏入象萨</button>
-        </div>
-        <nav class="title-links">
-          <button id="btn-select-act" class="text-link">选幕直达</button>
-          <span class="link-sep">·</span>
-          <button id="btn-open-controls" class="text-link">键位说明</button>
-        </nav>
+        <div class="title-cta-row"><button id="btn-start-game" class="minimal-cta">踏入象萨</button></div>
+        <nav class="title-links"><button id="btn-select-act" class="text-link">选幕直达</button><span class="link-sep">·</span><button id="btn-open-controls" class="text-link">键位说明</button></nav>
       </div>
-
-      <!-- Quiet Slide-Over Chapter Drawer (Hidden by Default) -->
       <aside id="act-drawer" class="side-drawer hidden">
-        <div class="drawer-head">
-          <span>选 幕</span>
-          <button id="btn-close-drawer" class="drawer-close">✕</button>
-        </div>
+        <div class="drawer-head"><span>选 幕</span><button id="btn-close-drawer" class="drawer-close">✕</button></div>
         <div class="drawer-list">
           <button class="chapter-row" data-act="0"><em>序幕</em><span>暴雪无人营</span></button>
           <button class="chapter-row" data-act="1"><em>第一幕</em><span>干尸洞 · 镇魔密室 · 鲁神暗河</span></button>
@@ -113,65 +60,27 @@
           <button class="chapter-row" data-act="5"><em>第五幕</em><span>崩塌王宫 · 第四十九日正午</span></button>
         </div>
       </aside>
-
-      <!-- Quiet Controls Modal (Hidden by Default) -->
       <aside id="controls-drawer" class="side-drawer hidden">
-        <div class="drawer-head">
-          <span>键 位</span>
-          <button id="btn-close-controls" class="drawer-close">✕</button>
-        </div>
+        <div class="drawer-head"><span>键 位</span><button id="btn-close-controls" class="drawer-close">✕</button></div>
         <div class="controls-clean-list">
-          <div><b>WASD</b><span>移动</span></div>
-          <div><b>鼠标 / 拖拽</b><span>环视</span></div>
-          <div><b>C / Ctrl</b><span>弯腰钻 1.15m 矮门</span></div>
-          <div><b>Space / Shift</b><span>屏息（压低血氧显影）</span></div>
-          <div><b>E</b><span>交互 · 描摹 · 钉拔金刚橛</span></div>
-          <div><b>R / 右键</b><span>摇响达玛鲁显影</span></div>
-          <div><b>L</b><span>开关黄铜酥油灯</span></div>
-          <div><b>F</b><span>吸入便携氧气</span></div>
-          <div><b>T / K</b><span>拍附咒条 / 钉入降魔咒轮</span></div>
-          <div><b>M</b><span>佩戴 / 摘下温巴蓝面具</span></div>
-          <div><b>Q</b><span>切换右手持有法器</span></div>
-          <div><b>G</b><span>终局放下全部法器</span></div>
-          <div><b>J / Tab</b><span>展开贝叶经手记与选幕</span></div>
+          <div><b>WASD</b><span>移动</span></div><div><b>鼠标 / 拖拽</b><span>环视</span></div><div><b>C / Ctrl</b><span>弯腰钻 1.15m 矮门</span></div>
+          <div><b>Space / Shift</b><span>屏息（压低血氧显影）</span></div><div><b>E</b><span>交互 · 描摹 · 钉拔金刚橛</span></div><div><b>R / 右键</b><span>摇响达玛鲁显影</span></div>
+          <div><b>L</b><span>开关黄铜酥油灯</span></div><div><b>F</b><span>吸入便携氧气</span></div><div><b>T / K</b><span>拍附咒条 / 钉入降魔咒轮</span></div>
+          <div><b>M</b><span>佩戴 / 摘下温巴蓝面具</span></div><div><b>Q</b><span>切换右手持有法器</span></div><div><b>G</b><span>终局放下全部法器</span></div><div><b>J / Tab</b><span>展开贝叶经手记与选幕</span></div>
         </div>
       </aside>
     </div>
-
-    <!-- Minimalist Pause Overlay -->
     <div id="pause-overlay" class="modal-veil hidden">
-      <div class="veil-center">
-        <div class="veil-kicker">暂 歇</div>
-        <div class="veil-actions">
-          <button id="btn-resume" class="minimal-cta">继续探索</button>
-          <button id="btn-open-codex" class="text-link">贝叶经手记</button>
-          <button id="btn-pause-title" class="text-link">返回封面</button>
-        </div>
-      </div>
+      <div class="veil-center"><div class="veil-kicker">暂 歇</div><div class="veil-actions"><button id="btn-resume" class="minimal-cta">继续探索</button><button id="btn-open-codex" class="text-link">贝叶经手记</button><button id="btn-pause-title" class="text-link">返回封面</button></div></div>
     </div>
-
-    <!-- Minimalist Death Veil -->
     <div id="death-screen" class="modal-veil hidden">
-      <div class="veil-center">
-        <div class="veil-kicker danger">无明吞噬</div>
-        <p id="death-reason" class="veil-copy"></p>
-        <div class="veil-actions">
-          <button id="btn-respawn" class="minimal-cta">重回本幕</button>
-        </div>
-      </div>
+      <div class="veil-center"><div class="veil-kicker danger">无明吞噬</div><p id="death-reason" class="veil-copy"></p><div class="veil-actions"><button id="btn-respawn" class="minimal-cta">重回本幕</button></div></div>
     </div>
-
-    <!-- Minimalist Ending Monograph Screen -->
     <div id="ending-screen" class="ending-screen hidden">
       <div class="ending-monograph">
-        <div id="ending-tag" class="ending-tag"></div>
-        <h2 id="ending-title" class="ending-title"></h2>
-        <p id="ending-quote" class="ending-quote"></p>
-        <p id="ending-summary" class="ending-summary"></p>
-        <div class="ending-actions">
-          <button id="btn-replay-act5" class="minimal-paper-btn primary">重返终局 · 体验另一结局</button>
-          <button id="btn-back-title" class="minimal-paper-btn">返回封面</button>
-        </div>
+        <div id="ending-tag" class="ending-tag"></div><h2 id="ending-title" class="ending-title"></h2>
+        <p id="ending-quote" class="ending-quote"></p><p id="ending-summary" class="ending-summary"></p>
+        <div class="ending-actions"><button id="btn-replay-act5" class="minimal-paper-btn primary">重返终局 · 体验另一结局</button><button id="btn-back-title" class="minimal-paper-btn">返回封面</button></div>
       </div>
     </div>
   </div>
