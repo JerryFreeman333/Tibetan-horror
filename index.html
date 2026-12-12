@@ -9,6 +9,19 @@
 <body>
   <div id="game-root">
     <canvas id="gl-canvas"></canvas>
+    <div id="vital-hud" class="hidden">
+      <svg id="oxy-gauge" width="54" height="54" viewBox="0 0 54 54" fill="none" stroke="#d7af67" aria-label="气瓶压力表">
+        <circle cx="27" cy="27" r="25" fill="#191718" stroke-width="1.5"/><circle cx="27" cy="27" r="23" opacity=".38"/>
+        <g transform="rotate(145 27 27)" stroke-width="3"><circle cx="27" cy="27" r="20" pathLength="360" stroke="#5BB8AE" stroke-dasharray="250 360"/>
+          <circle cx="27" cy="27" r="20" pathLength="360" stroke="#E0A83B" stroke-dasharray="160 360"/><circle cx="27" cy="27" r="20" pathLength="360" stroke="#C83226" stroke-dasharray="62.5 360"/>
+          <circle cx="27" cy="27" r="16" pathLength="360" stroke-width="3" stroke-dasharray="2 23 2 23 2 23 2 23 2 23 2 23 2 23 2 23 2 23 2 23 2 108"/></g>
+        <path id="oxy-needle" d="M25.5 31 27 6 28.5 31Z" fill="#fff4d7" stroke="none"/><circle cx="27" cy="27" r="2.6" fill="#9b5f2d"/>
+        <text id="oxy-pct" x="27" y="42" text-anchor="middle" font-size="9" stroke="none" fill="#f1dab0"></text>
+      </svg>
+      <div><div class="vital-row"><span>血氧 SpO₂</span><span id="spo2-val"></span><span id="spo2-state"></span></div>
+        <div id="spo2-bar" role="meter" aria-label="血氧" aria-valuemin="0" aria-valuemax="100"><div id="spo2-fill"></div></div>
+        <div class="vital-row"><span>按住 F 吸氧 · 气瓶余压</span><span id="oxy-mpa"></span></div></div>
+    </div>
     <div id="reticle" class="reticle hidden">
       <div class="reticle-dot"></div>
       <div id="interact-prompt" class="interact-prompt hidden"><span class="prompt-key">E</span><span id="interact-text" class="prompt-text"></span></div>
@@ -25,7 +38,8 @@
       <div id="tracing-warning" class="tracing-warning hidden">无明侵蚀 · 笔画将断</div>
     </div>
     <div id="codex-overlay" class="codex-overlay hidden">
-      <div class="codex-book">
+      <div class="codex-book pecha">
+        <div class="folio"><span id="folio-title"></span><span id="folio-number"></span><span class="seal">象萨伏藏</span></div>
         <div class="codex-crawl-layer" id="codex-crawl-layer"></div>
         <div class="codex-tabs">
           <button class="codex-tab active" data-tab="inventory">法器与象萨舆图</button>
@@ -38,7 +52,7 @@
       </div>
     </div>
     <div id="note-modal" class="note-modal hidden">
-      <div class="note-paper"><div id="note-title" class="note-title"></div><div id="note-body" class="note-body"></div><button id="note-close" class="minimal-paper-btn">收起残页</button></div>
+      <div class="note-paper pecha"><div class="folio"><span lang="bo">ཞང་ས་རྫོང་གི་ལམ་ཡིག</span><span class="seal">藏密勘记</span></div><div id="note-title" class="note-title"></div><div id="note-body" class="note-body"></div><button id="note-close" class="minimal-paper-btn">收起残页</button></div>
     </div>
     <div id="title-screen" class="title-screen">
       <div class="title-scrim"></div>
@@ -65,7 +79,7 @@
         <div class="controls-clean-list">
           <div><b>WASD</b><span>移动</span></div><div><b>鼠标 / 拖拽</b><span>环视</span></div><div><b>C / Ctrl</b><span>弯腰钻 1.15m 矮门</span></div>
           <div><b>Space / Shift</b><span>屏息（压低血氧显影）</span></div><div><b>E</b><span>交互 · 描摹 · 钉拔金刚橛</span></div><div><b>R / 右键</b><span>摇响达玛鲁显影</span></div>
-          <div><b>L</b><span>开关黄铜酥油灯</span></div><div><b>F</b><span>吸入便携氧气</span></div><div><b>T / K</b><span>拍附咒条 / 钉入降魔咒轮</span></div>
+          <div><b>L</b><span>开关黄铜酥油灯</span></div><div><b>F</b><span>按住吸氧 · 松开停止</span></div><div><b>T / K</b><span>拍附咒条 / 钉入降魔咒轮</span></div>
           <div><b>M</b><span>佩戴 / 摘下温巴蓝面具</span></div><div><b>Q</b><span>切换右手持有法器</span></div><div><b>G</b><span>终局放下全部法器</span></div><div><b>J / Tab</b><span>展开贝叶经手记与选幕</span></div>
         </div>
       </aside>
